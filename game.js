@@ -760,7 +760,7 @@
 
   /* ----- 1) نظرة على الأسرة ----- */
   let parentKid = null, parentSince = null, newHidden = false, parentTab = 'overview';
-  const PTABS = [['overview', '📊 نظرة عامة'], ['tasks', '📌 الواجبات'], ['exams', '📅 جدول الاختبارات'], ['tests', '📝 نتائج الاختبارات'], ['cheer', '💌 التشجيع والمكافآت'], ['settings', '⚙️ الإعدادات']];
+  const PTABS = [['overview', '📊 نظرة عامة'], ['tasks', '📌 الواجبات'], ['exams', '📅 جدول الاختبارات'], ['study', '📆 جدول المذاكرة'], ['tests', '📝 نتائج الاختبارات'], ['cheer', '💌 التشجيع والمكافآت'], ['settings', '⚙️ الإعدادات']];
   function renderParentHome(people) {
     const NQ = N(), app = NQ.app;
     const sums = people.map(p => ({ p, k: kidSummary(p) }));
@@ -777,6 +777,7 @@
     app.innerHTML = `<section class="pr-page">
       ${parentHeader({ title: 'هذا الأسبوع في البيت', line: `${hour < 12 ? 'صباح الخير' : 'مساء الخير'} · ${num(people.length)} ${people.length === 1 ? 'طالب' : 'أبناء'} · ${num(tot.n)} اختباراً · ${num(tot.q)} سؤالاً · ${num(Math.round(tot.s / 60))} دقيقة مذاكرة في آخر 7 أيام` })}
       ${window.NQP ? window.NQP.parentEveHtml(people) : ''}
+      ${window.NQStudy && people.some(x => window.NQStudy.moeMissing(x).length) ? `<section class="card sp-moe-home"><h2>🏛️ صدر جدول اختبارات نهاية الفترة الأولى</h2><small class="muted">حسب جدول وزارة التربية. أضفه لجدول اختبارات كل ابن، ثم أنشئ له جدول مذاكرة يناسبه.</small>${people.filter(x => window.NQStudy.moeMissing(x).length).map(x => `<div class="sp-moe-kid"><b>${esc(x.name)}</b>${window.NQStudy.moeBox(x)}</div>`).join('')}</section>` : ''}
       ${window.NQP && !newHidden ? window.NQP.whatsNewHtml(people, parentSince) : ''}
       ${window.NQP ? window.NQP.guideHtml(people) : ''}
       ${window.NQSchools ? window.NQSchools.parentHtml(people) : ''}
@@ -805,6 +806,7 @@
     </section>`;
     bindParentHeader();
     if (window.NQP) window.NQP.bindFamily();
+    if (window.NQStudy) people.forEach(x => window.NQStudy.bindMoe(x, () => renderParent()));
     if (window.NQP) window.NQP.bindParentEve(people, (id, tab) => { parentKid = id; parentTab = tab || 'overview'; renderParent(); window.scrollTo(0, 0); });
     if (window.NQP) window.NQP.bindGuide(people, (id, tab) => { parentKid = id; parentTab = tab || 'overview'; renderParent(); window.scrollTo(0, 0); }, () => renderParent());
     const nx = document.getElementById('px-new-x'); if (nx) nx.onclick = () => { newHidden = true; renderParent(); };
@@ -882,6 +884,9 @@
         <div class="px-panel" role="tabpanel" id="pp-exams" aria-labelledby="pt-exams" ${parentTab === 'exams' ? '' : 'hidden'}>
           ${XP.exams || ''}
         </div>
+        <div class="px-panel" role="tabpanel" id="pp-study" aria-labelledby="pt-study" ${parentTab === 'study' ? '' : 'hidden'}>
+          ${window.NQStudy ? window.NQStudy.planHtml(p, 'parent') : ''}
+        </div>
         <div class="px-panel" role="tabpanel" id="pp-tests" aria-labelledby="pt-tests" ${parentTab === 'tests' ? '' : 'hidden'}>
           ${XP.recent || ''}
         </div>
@@ -922,6 +927,7 @@
     const ms = document.getElementById('px-msheet'); if (ms && X) ms.onclick = () => X.mistakesSheet(p);
     app.querySelectorAll('[data-kid]').forEach(b => b.onclick = () => { parentKid = b.dataset.kid || null; if (X) X.view = null; parentTab = 'overview'; rerender(); window.scrollTo(0, 0); });
     if (X) X.bindKid(p, rerender);
+    if (window.NQStudy) window.NQStudy.bindPlan(p, 'parent', rerender);
     app.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { parentPeriod = +b.dataset.per; rerender(); });
     app.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { p.goal = +b.dataset.goal; NQ.persist(); NQ.toast('تم تحديث الهدف ✓'); rerender(); });
     document.getElementById('pshow').onchange = e => { p.hidden = !e.target.checked; NQ.persist(); scheduleSync(); NQ.toast(p.hidden ? 'لن يظهر في لوحة الشرف' : 'سيظهر في لوحة الشرف'); };

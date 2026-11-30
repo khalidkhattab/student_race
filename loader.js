@@ -8,7 +8,7 @@
     'الصف الحادي عشر علمي': ['physics-11s.js', 'chemistry-11s.js', 'biology-11s.js', 'geology-11s.js', 'math-11s.js', 'arabic-11s.js', 'english-11s.js', 'islamic-11s.js', 'quran-11s.js'],
     'الصف الحادي عشر أدبي': ['psychology-11l.js', 'statistics-11l.js', 'history-11l.js', 'geography-11l.js', 'french-11l.js', 'arabic-11l.js', 'english-11l.js', 'islamic-11l.js', 'quran-11l.js']
   };
-  const V = '20261125a';
+  const V = '20261130a';
   window.NQ_GRADES = Object.keys(GRADE_FILES);
   const add = src => new Promise((res, rej) => {
     const s = document.createElement('script'); s.src = src + '?v=' + V; s.async = false;
@@ -33,7 +33,7 @@
   } catch (e) { }
   const fail = e => { const a = document.getElementById('app'); if (a) a.innerHTML = '<p class="empty">⚠️ ' + (e && e.message || 'تعذّر تحميل الموقع') + '. تأكد من الاتصال ثم أعد تحميل الصفحة.</p>'; };
   Promise.all([helpers, ...[...need].map(window.NQLoadGrade)])
-    .then(() => Promise.all(['data/catalog.js', 'welcome.js', 'family.js', 'reports.js', 'schools.js', 'game.js', 'parent.js', 'app.js'].map(add)))
+    .then(() => Promise.all(['data/catalog.js', 'welcome.js', 'family.js', 'reports.js', 'schools.js', 'game.js', 'parent.js', 'study.js', 'app.js'].map(add)))
     .catch(fail);
 
   // تطبيق على الموبايل: العمل بدون إنترنت + زر التثبيت

@@ -156,6 +156,7 @@
       ${next.length ? `<div class="xs-wrap"><table class="xs-table">${head}<tbody>${next.map(e => row(e, false)).join('')}</tbody></table></div>`
         : `<p class="empty">${edit ? 'لا توجد اختبارات قادمة. أضف أول موعد من النموذج بالأسفل.' : 'لا توجد اختبارات قادمة في الجدول.'}</p>`}
       ${past.length ? `<details class="xs-past"><summary>الاختبارات السابقة (${num(past.length)})</summary><div class="xs-wrap"><table class="xs-table">${head}<tbody>${past.map(e => row(e, true)).join('')}</tbody></table></div></details>` : ''}
+      ${edit && window.NQStudy ? window.NQStudy.moeBox(p) : ''}
       ${form}
     </section>`;
   }
@@ -166,6 +167,7 @@
       NQ.toast(p.examPerm === 'edit' ? `أصبح بإمكان ${gx(p, 'الطالب', 'الطالبة')} تعديل الجدول ✓` : `${gx(p, 'الطالب يستعرض', 'الطالبة تستعرض')} الجدول فقط ✓`); rerender();
     });
     if (!edit) return;
+    if (window.NQStudy) window.NQStudy.bindMoe(p, rerender);
     const f = document.getElementById('xs-add');
     if (f) f.onsubmit = e => {
       e.preventDefault();
@@ -821,6 +823,7 @@
     if (t.msg && src.msg && src.msg.t > t.msg.t) t.msg = src.msg;
     if (src.gender && src.genderT && !(t.genderT >= src.genderT)) { t.gender = src.gender; t.genderT = src.genderT; }
     if (src.examPermT && !(t.examPermT >= src.examPermT)) { t.examPerm = src.examPerm; t.examPermT = src.examPermT; }
+    if (window.NQStudy) window.NQStudy.merge(t, src);
     if (src.examsDel) t.examsDel = [...new Set([...(t.examsDel || []), ...src.examsDel])].slice(-150);
     ['tasks', 'exams', 'routines'].forEach(k => {
       if (!src[k]) return; const have = new Map((t[k] || []).map(x => [x.id, x]));

@@ -510,6 +510,7 @@
     if (h.startsWith('subject-') && subjectById(h.slice(8))) { renderSubject(subjectById(h.slice(8))); return wrapShell('subjects'); }
     if (h === 'subjects') { renderSubjectsPage(); return wrapShell('subjects'); }
     if (h === 'progress') { renderProgress(); return wrapShell('progress'); }
+    if (h === 'study' && window.NQStudy) { window.NQStudy.renderPage(); return wrapShell('study'); }
     if (h === 'exams' && window.NQP) { window.NQP.renderSchedule(); return wrapShell('exams'); }
     if (h === 'records') { renderRecords(); return wrapShell('progress'); }
     if (h === 'achievements' || h === 'badges') { G('renderAchievements'); return wrapShell('achievements'); }
@@ -1168,6 +1169,7 @@
     subjects: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
     progress: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     achievements: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 22l5-3 5 3-1.5-8"/>',
+    study: '<path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z"/><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5M9 7h7M9 11h5"/>',
     exams: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/>',
     arena: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0z"/><path d="M17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
@@ -1184,7 +1186,7 @@
       <nav class="sb" aria-label="أقسام صفحة الطالب">
         <div class="sb-me">${avatarHtml(p)}<div><b>${esc(p.name)}</b><small>${esc(p.grade)}${L ? ' · ' + L.icon + ' ' + esc(L.name) : ''}</small></div></div>
         <div class="sb-links">
-          ${link('home', '#home', 'الرئيسية')}${link('subjects', '#subjects', 'موادي')}${link('progress', '#progress', 'تقدّمي')}${link('exams', '#exams', 'جدول الاختبارات')}${link('achievements', '#achievements', 'إنجازاتي')}
+          ${link('home', '#home', 'الرئيسية')}${link('subjects', '#subjects', 'موادي')}${link('progress', '#progress', 'تقدّمي')}${link('exams', '#exams', 'جدول الاختبارات')}${link('study', '#study', 'جدول المذاكرة')}${link('achievements', '#achievements', 'إنجازاتي')}
           <span class="sb-sep" aria-hidden="true"></span>
           ${link('arena', '#arena', 'المنافسة')}
           <button type="button" class="sb-a" id="sb-pomo"><span class="sb-ic" style="display:inline-grid;place-items:center;font-size:1.1rem">⏱️</span><span>مؤقت التركيز</span></button>
@@ -1266,7 +1268,9 @@
         if (st.done && !isToday(st.rec ? st.rec.date : 0)) return;
         items.push({ ic: '🏫', t: t.title, sub: `واجب من ${teacher || 'معلمك'} · ${s.name}${st.done ? '' : ' · ' + X.dueTxt(t.due)}`, done: st.done, late: !st.done && st.late, act: `data-ctask="${s.id}|${esc(t.key)}"` });
       });
-      X.upcoming(p).forEach(e => { const pl = X.examPlan(p, e); if (!pl) return; pl.today.slice(0, 3).forEach(x => items.push({ ic: '📅', t: x.lesson.name.includes(x.lesson.short) ? x.lesson.name : x.lesson.short + ': ' + x.lesson.name, sub: `خطة امتحان ${pl.s.name}`, done: false, act: `data-plan="${pl.s.id}|${x.key}"` })); });
+      const studyToday = window.NQStudy ? window.NQStudy.todayItems(p) : [];
+      studyToday.forEach(x => items.push(x));
+      if (!studyToday.length && !(window.NQStudy && window.NQStudy.active(p))) X.upcoming(p).forEach(e => { const pl = X.examPlan(p, e); if (!pl) return; pl.today.slice(0, 3).forEach(x => items.push({ ic: '📅', t: x.lesson.name.includes(x.lesson.short) ? x.lesson.name : x.lesson.short + ': ' + x.lesson.name, sub: `خطة امتحان ${pl.s.name}`, done: false, act: `data-plan="${pl.s.id}|${x.key}"` })); });
     }
     const due = srsDue(p), n = due.subs.reduce((a, x) => a + x.ids.length, 0);
     if (n) items.push({ ic: '🔁', t: `مراجعة اليوم (${nf(n)} سؤال)`, sub: 'أسئلة أخطأت فيها وحان موعدها', done: false, act: `data-srs="${due.subs[0].s.id}"` });
