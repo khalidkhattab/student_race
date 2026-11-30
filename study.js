@@ -159,9 +159,9 @@
     const need = S.reduce((a, x) => a + x.q.filter(t => !t.opt).reduce((b, t) => b + t.mins, 0) + x.finals.reduce((b, t) => b + t.mins, 0), 0);
     // حصة عادلة: لكل مادة نصيب من الوقت بنسبة ما تحتاجه، مع وزن أكبر للأقرب اختباراً،
     // فإذا ضاق الوقت يتوزع النقص على كل المواد بدل أن تُظلم مادة صغيرة
-    S.forEach(x => { x.w = x.q.filter(t => !t.opt).reduce((a, t) => a + t.mins, 0) * (x.ex ? 1 + 1.5 / (1 + x.toExam / 7) : 1); x.got = 0; });
-    const W = S.reduce((a, x) => a + x.w, 0) || 1;
-    let capCum = 0, rot = 0; // rot: دور المواد بترتيب مواعيد اختباراتها
+    // وزن المادة = حجمها (الوقت الذي تحتاجه دروسها المقررة)
+    S.forEach(x => { x.w = x.q.reduce((a, t) => a + t.mins, 0) + 1; x.got = 0; x.cur = 0; });
+    let capCum = 0;
     days.forEach((d, i) => {
       const cap = cfg.mins * (d.exam.length ? 0.6 : 1), subs = new Set();
       capCum += cap;
@@ -171,17 +171,28 @@
       const pool = S.filter(x => x.dl >= i && x.q.length && !subs.has(x.sid));
       const cand = (mode === 'exam'
         ? pool.sort((a, b) => a.dl - b.dl)
-        : (() => { const n = Math.max(0, (cfg.maxSubs || 2) - subs.size), out = []; for (let k = 0; k < S.length && out.length < n; k++) { const x = S[(rot + k) % S.length]; if (pool.includes(x)) out.push(x); } rot = (S.indexOf(out[out.length - 1]) + 1) % Math.max(1, S.length); return out; })()
+        // دور مرجّح ثابت: المادة الأكبر تظهر في أيام أكثر (والتعادل بترتيب مواعيد الاختبارات)
+        : (() => {
+          const n = Math.max(0, (cfg.maxSubs || 2) - subs.size); if (!n || !pool.length) return [];
+          pool.forEach(x => { x.cur += x.w; });
+          const out = pool.slice().sort((a, b) => (b.cur - a.cur) || (order[a.sid] - order[b.sid])).slice(0, n);
+          const Wp = pool.reduce((a, x) => a + x.w, 0); out.forEach(x => { x.cur -= Wp / out.length; });
+          return out.sort((a, b) => order[a.sid] - order[b.sid]);
+        })()
       ).slice(0, Math.max(0, (cfg.maxSubs || 2) - subs.size));
-      // ٣) الملء بالتناوب بين المواد المختارة، وكل مادة بترتيب دروسها في المنهج
+      // ٣) الملء: كل مادة بترتيب دروسها في المنهج
+      const take = x => { const t = x.q.shift(); d.items.push(t); d.used += t.mins; x.got += t.mins; x.today = (x.today || 0) + t.mins; };
+      const fits = t => d.used === 0 || d.used + t.mins <= cap + 5;
+      if (mode !== 'exam' && cand.length) {
+        // وقت اليوم يُقسم بين مواده بنسبة حجم كل مادة
+        const free = Math.max(0, cap - d.used), Wc = cand.reduce((a, x) => a + x.w, 0);
+        cand.forEach(x => { x.today = 0; const share = free * x.w / Wc; while (x.q[0] && (x.today === 0 || x.today + x.q[0].mins <= share + 5) && fits(x.q[0])) take(x); });
+      }
+      // ما تبقى من وقت اليوم (أو في فترة الاختبارات) يُملأ بالتناوب
       let moved = true;
       while (moved) {
         moved = false;
-        for (const x of cand) {
-          const t = x.q[0]; if (!t) continue;
-          if (d.used + t.mins > cap + 5 && d.used > 0) continue;
-          x.q.shift(); d.items.push(t); d.used += t.mins; x.got += t.mins; moved = true;
-        }
+        for (const x of cand) { const t = x.q[0]; if (!t || (d.used > 0 && d.used + t.mins > cap + 5)) continue; take(x); moved = true; }
       }
       // داخل اليوم: المواد بترتيب مواعيد اختباراتها، ودروس كل مادة بترتيبها
       d.items = d.items.map((t, j) => ({ t, j })).sort((a, b) => (order[a.t.sid] - order[b.t.sid]) || (a.j - b.j)).map(o => o.t);
