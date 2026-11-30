@@ -54,7 +54,7 @@
   const examFor = (p, sid, from) => (p.exams || []).filter(e => e.sid === sid && e.date > (from || ymd())).sort((a, b) => a.date < b.date ? -1 : 1)[0] || null;
   const scopeOf = (p, sid, from) => { const e = examFor(p, sid, from); return e && Array.isArray(e.scope) && e.scope.length ? e.scope : null; };
   function scopeSummary(s, keys) {
-    if (!keys) return 'كل الدروس';
+    if (!keys) return 'كل الوحدات';
     const set = new Set(keys);
     const parts = s.units.map(u => { const n = u.lessons.filter(l => set.has(u.id + '/' + l.id)).length; return !n ? '' : n === u.lessons.length ? `${unitShort(u)} كاملة` : `${unitShort(u)} (${num(n)} من ${num(u.lessons.length)} ${u.lessons.length <= 10 ? 'دروس' : 'درساً'})`; }).filter(Boolean);
     return parts.join(' · ') || 'لم يُحدَّد';
