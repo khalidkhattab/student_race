@@ -1722,3 +1722,7 @@ tr.sd-quiet td{color:var(--muted)}
 .sp-go:hover{background:var(--brand-soft)}
 .sp-tick{font-size:.95rem}
 .sp-fin{padding-inline-start:8px}
+.sc-uh{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:var(--chip);border-radius:12px 12px 0 0}
+.sc-unit .sc-lessons{padding:8px 14px 10px}
+.sc-quick{display:flex;gap:14px}
+.sp-scope li .linkish{font-size:.85rem}

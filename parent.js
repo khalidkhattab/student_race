@@ -172,22 +172,7 @@
     // شجرة المقرر تتبع المادة المختارة
     const sel = document.getElementById('xs-s'), tr = document.getElementById('xs-tree');
     if (sel && tr && window.NQStudy) { window.NQStudy.bindTree(tr); sel.onchange = () => { const s = NQ.subjectById(sel.value); if (s) { tr.innerHTML = window.NQStudy.scopeTree(s, null); window.NQStudy.bindTree(tr); } }; }
-    document.querySelectorAll('[data-xsscope]').forEach(b => b.onclick = () => {
-      const e = (p.exams || []).find(x => x.id === b.dataset.xsscope), s = e && NQ.subjectById(e.sid); if (!s) return;
-      const ov = document.createElement('div'); ov.className = 'overlay';
-      ov.innerHTML = `<div class="card xs-scope-dlg" role="dialog" aria-modal="true" aria-labelledby="xsd-t"><h2 id="xsd-t">📚 مقرر اختبار ${esc(s.name)}</h2>
-        <p class="muted" style="margin:0">اختيار الوحدة يختار كل دروسها، ويمكنك إلغاء أي درس غير مشمول في الاختبار.</p>
-        <div id="xsd-tree">${window.NQStudy.scopeTree(s, Array.isArray(e.scope) && e.scope.length ? e.scope : null)}</div>
-        <p class="err" id="xsd-err" role="alert"></p>
-        <div class="actions"><button type="button" class="btn ghost" data-x>إلغاء</button><button type="button" class="btn" data-ok>حفظ المقرر</button></div></div>`;
-      document.body.appendChild(ov); const t2 = ov.querySelector('#xsd-tree'); window.NQStudy.bindTree(t2);
-      const close = () => ov.remove(); ov.onclick = ev => { if (ev.target === ov) close(); }; ov.querySelector('[data-x]').onclick = close;
-      ov.querySelector('[data-ok]').onclick = () => {
-        const sc = window.NQStudy.readTree(t2); if (sc && !sc.length) { ov.querySelector('#xsd-err').textContent = 'اختر درساً واحداً على الأقل.'; return; }
-        if (sc) e.scope = sc; else delete e.scope; e.t = Date.now(); NQ.persist(); close();
-        NQ.toast('تم حفظ المقرر ✓ أعد توزيع جدول المذاكرة ليأخذ به'); rerender();
-      };
-    });
+    document.querySelectorAll('[data-xsscope]').forEach(b => b.onclick = () => window.NQStudy.openScopeDialog(p, (p.exams || []).find(x => x.id === b.dataset.xsscope), rerender));
     const f = document.getElementById('xs-add');
     if (f) f.onsubmit = e => {
       e.preventDefault();

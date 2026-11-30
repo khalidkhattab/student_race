@@ -64,9 +64,28 @@
     const set = keys ? new Set(keys) : null;
     return `<div class="sc-tree">${s.units.map(u => {
       const ls = u.lessons.map(l => ({ k: u.id + '/' + l.id, l })), on = ls.filter(x => !set || set.has(x.k)).length;
-      return `<details class="sc-unit"><summary><label class="gm-check"><input type="checkbox" data-tu="${u.id}" ${on === ls.length ? 'checked' : ''} ${on && on < ls.length ? 'data-ind="1"' : ''}> <b>${esc(u.name)}</b> <small class="muted" data-tn="${u.id}">${num(on)} من ${num(ls.length)}</small></label></summary>
-        <div class="sc-lessons">${ls.map(x => `<label class="gm-check"><input type="checkbox" data-tl="${u.id}" value="${esc(x.k)}" ${!set || set.has(x.k) ? 'checked' : ''}> ${esc(lessonName(x.l))}</label>`).join('')}</div></details>`;
+      return `<div class="sc-unit"><label class="gm-check sc-uh"><input type="checkbox" data-tu="${u.id}" ${on === ls.length ? 'checked' : ''} ${on && on < ls.length ? 'data-ind="1"' : ''}> <b>${esc(u.name)}</b> <small class="muted" data-tn="${u.id}">${num(on)} من ${num(ls.length)}</small></label>
+        <div class="sc-lessons">${ls.map(x => `<label class="gm-check"><input type="checkbox" data-tl="${u.id}" value="${esc(x.k)}" ${!set || set.has(x.k) ? 'checked' : ''}> ${esc(lessonName(x.l))}</label>`).join('')}</div></div>`;
     }).join('')}</div>`;
+  }
+  // نافذة تعديل مقرر اختبار (من جدول الاختبارات أو من صفحة جدول المذاكرة)
+  function openScopeDialog(p, e, done) {
+    const NQ = N(), s = e && NQ.subjectById(e.sid); if (!s) return;
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="card xs-scope-dlg" role="dialog" aria-modal="true" aria-labelledby="xsd-t"><h2 id="xsd-t">📚 مقرر اختبار ${esc(s.name)}</h2>
+      <p class="muted" style="margin:0">${esc(fday(e.date))}. ألغِ اختيار الدروس الخارجة عن الاختبار، أو وحدة كاملة.</p>
+      <div class="sc-quick"><button type="button" class="linkish" data-all="1">اختيار الكل</button><button type="button" class="linkish" data-all="0">إلغاء الكل</button></div>
+      <div id="xsd-tree">${scopeTree(s, Array.isArray(e.scope) && e.scope.length ? e.scope : null)}</div>
+      <p class="err" id="xsd-err" role="alert"></p>
+      <div class="actions"><button type="button" class="btn ghost" data-x>إلغاء</button><button type="button" class="btn" data-ok>حفظ المقرر</button></div></div>`;
+    document.body.appendChild(ov); const t2 = ov.querySelector('#xsd-tree'); bindTree(t2);
+    ov.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { t2.querySelectorAll('[data-tl],[data-tu]').forEach(x => { x.checked = b.dataset.all === '1'; x.indeterminate = false; }); t2.querySelectorAll('[data-tu]').forEach(u => u.onchange()); });
+    const close = () => ov.remove(); ov.onclick = ev => { if (ev.target === ov) close(); }; ov.querySelector('[data-x]').onclick = close;
+    ov.querySelector('[data-ok]').onclick = () => {
+      const sc = readTree(t2); if (sc && !sc.length) { ov.querySelector('#xsd-err').textContent = 'اختر درساً واحداً على الأقل.'; return; }
+      if (sc) e.scope = sc; else delete e.scope; e.t = Date.now(); NQ.persist(); close();
+      NQ.toast('تم حفظ المقرر ✓ أعد توزيع جدول المذاكرة ليأخذ به'); done();
+    };
   }
   function bindTree(root) {
     const upd = uid => {
@@ -100,7 +119,8 @@
       else if (b < 80) out.push({ sid: s.id, key, u: u.id, k: 'weak', mins: clamp(5 + q * 0.8, 10, 35), name, b });
       else out.push({ sid: s.id, key, u: u.id, k: 'review', mins: clamp(q * 0.4, 5, 12), name, b, opt: true });
     }));
-    return mode === 'exam' ? out.sort((a, b) => a.rank - b.rank) : out;
+    // ترتيب المنهج دائماً؛ في فترة الاختبارات: الدروس الضعيفة والجديدة بترتيبها، ثم المتقنة بترتيبها
+    return mode === 'exam' ? out.filter(t => t.k === 'weak').concat(out.filter(t => t.k === 'review')) : out;
   }
   function finalTasks(p, s, scope) {
     const set = scope ? new Set(scope) : null, out = [];
@@ -129,13 +149,19 @@
       const pinned = mode === 'exam' && ex;
       // في الجدول العام بدون اختبار للمادة: الاختبارات الشاملة في آخر دروسها
       return { s, sid, ex, dl, q: pinned ? lessons : mode === 'general' && !ex ? lessons.concat(finals) : lessons, finals: pinned ? finals : [], toExam: ex ? between(cfg.start, ex.date) : 999 };
-    }).filter(Boolean);
+    }).filter(Boolean).sort((a, b) => a.toExam - b.toExam);
+    // المراجعات السريعة للدروس المتقنة تبقى في مكانها من ترتيب المنهج إذا اتسع الوقت، وتُحذف كلها إذا ضاق
+    if (mode === 'general') {
+      const capAll = days.reduce((a, d) => a + cfg.mins * (d.exam.length ? 0.6 : 1), 0), all = S.reduce((a, x) => a + x.q.reduce((b, t) => b + t.mins, 0), 0);
+      if (all > capAll) S.forEach(x => { x.q = x.q.filter(t => !t.opt); });
+    }
+    const order = Object.fromEntries(S.map((x, i) => [x.sid, i]));
     const need = S.reduce((a, x) => a + x.q.filter(t => !t.opt).reduce((b, t) => b + t.mins, 0) + x.finals.reduce((b, t) => b + t.mins, 0), 0);
     // حصة عادلة: لكل مادة نصيب من الوقت بنسبة ما تحتاجه، مع وزن أكبر للأقرب اختباراً،
     // فإذا ضاق الوقت يتوزع النقص على كل المواد بدل أن تُظلم مادة صغيرة
     S.forEach(x => { x.w = x.q.filter(t => !t.opt).reduce((a, t) => a + t.mins, 0) * (x.ex ? 1 + 1.5 / (1 + x.toExam / 7) : 1); x.got = 0; });
     const W = S.reduce((a, x) => a + x.w, 0) || 1;
-    let capCum = 0;
+    let capCum = 0, rot = 0; // rot: دور المواد بترتيب مواعيد اختباراتها
     days.forEach((d, i) => {
       const cap = cfg.mins * (d.exam.length ? 0.6 : 1), subs = new Set();
       capCum += cap;
@@ -145,18 +171,20 @@
       const pool = S.filter(x => x.dl >= i && x.q.length && !subs.has(x.sid));
       const cand = (mode === 'exam'
         ? pool.sort((a, b) => a.dl - b.dl)
-        : pool.map(x => ({ x, u: (x.q.some(t => !t.opt) ? 1e6 : 0) + (x.w / W * capCum - x.got) })).sort((a, b) => b.u - a.u).map(c => c.x)
+        : (() => { const n = Math.max(0, (cfg.maxSubs || 2) - subs.size), out = []; for (let k = 0; k < S.length && out.length < n; k++) { const x = S[(rot + k) % S.length]; if (pool.includes(x)) out.push(x); } rot = (S.indexOf(out[out.length - 1]) + 1) % Math.max(1, S.length); return out; })()
       ).slice(0, Math.max(0, (cfg.maxSubs || 2) - subs.size));
-      // ٣) الملء بالتناوب، الأساسي قبل الاختياري
+      // ٣) الملء بالتناوب بين المواد المختارة، وكل مادة بترتيب دروسها في المنهج
       let moved = true;
       while (moved) {
         moved = false;
         for (const x of cand) {
-          const j = x.q.findIndex(t => !t.opt), idx = j >= 0 ? j : 0, t = x.q[idx]; if (!t) continue;
+          const t = x.q[0]; if (!t) continue;
           if (d.used + t.mins > cap + 5 && d.used > 0) continue;
-          x.q.splice(idx, 1); d.items.push(t); d.used += t.mins; x.got += t.mins; moved = true;
+          x.q.shift(); d.items.push(t); d.used += t.mins; x.got += t.mins; moved = true;
         }
       }
+      // داخل اليوم: المواد بترتيب مواعيد اختباراتها، ودروس كل مادة بترتيبها
+      d.items = d.items.map((t, j) => ({ t, j })).sort((a, b) => (order[a.t.sid] - order[b.t.sid]) || (a.j - b.j)).map(o => o.t);
     });
     const left = S.flatMap(x => x.q.filter(t => !t.opt).concat(x.finals));
     return {
@@ -247,10 +275,11 @@
   // ملخص المقرر أعلى الصفحة
   function scopeBox(p, who) {
     const NQ = N(), ex = (p.exams || []).filter(e => e.date > ymd()).sort((a, b) => a.date < b.date ? -1 : 1);
-    const seen = new Set(), rows = ex.filter(e => !seen.has(e.sid) && seen.add(e.sid)).map(e => { const s = NQ.subjectById(e.sid); return s ? `<li><b>${s.icon} ${esc(s.name)}</b> <small class="muted">${esc(fshort(e.date))}</small><span>${esc(scopeSummary(s, Array.isArray(e.scope) && e.scope.length ? e.scope : null))}</span></li>` : ''; }).join('');
+    const edit = canEdit(p, who);
+    const seen = new Set(), rows = ex.filter(e => !seen.has(e.sid) && seen.add(e.sid)).map(e => { const s = NQ.subjectById(e.sid); return s ? `<li><b>${s.icon} ${esc(s.name)}</b> <small class="muted">${esc(fshort(e.date))}</small>${edit ? `<button type="button" class="linkish" data-spscope="${esc(e.id)}">✏️ تعديل المقرر</button>` : ''}<span>${esc(scopeSummary(s, Array.isArray(e.scope) && e.scope.length ? e.scope : null))}</span></li>` : ''; }).join('');
     if (!rows) return '';
     return `<details class="sp-scope" open><summary>📚 المقرر حسب جدول الاختبارات</summary><ul>${rows}</ul>
-      <small class="muted">${who === 'parent' ? 'لتغيير الدروس المقررة: تبويب «جدول الاختبارات» ← «📚 المقرر» بجانب كل اختبار، ثم أعد توزيع الجدول.' : 'يحدد ولي أمرك الدروس المقررة لكل اختبار.'}</small></details>`;
+      <small class="muted">${edit ? 'اضغط «تعديل المقرر» لإلغاء الدروس الخارجة عن الاختبار، ثم أعد توزيع الجدول من «⚙️ تعديل الإعدادات».' : 'يحدد ولي أمرك الدروس المقررة لكل اختبار.'}</small></details>`;
   }
   const editing = new Set();
   const opt = (v, cur, t) => `<option value="${v}" ${+cur === v ? 'selected' : ''}>${t}</option>`;
@@ -311,6 +340,7 @@
     const NQ = N(), card = document.getElementById('sp-card'); if (!card) return;
     bindMoe(p, rerender);
     card.querySelectorAll('[data-sptab]').forEach(b => b.onclick = () => { tabOf[p.id] = b.dataset.sptab; rerender(); });
+    card.querySelectorAll('[data-spscope]').forEach(b => b.onclick = () => openScopeDialog(p, (p.exams || []).find(e => e.id === b.dataset.spscope), rerender));
     const save = (field, plan, msg) => { plan.by = who; p[field] = plan; NQ.persist(); editing.delete(p.id + (field === 'examStudy' ? 'x' : 'g')); NQ.toast(msg); rerender(); };
     const msgOf = pl => pl.left ? 'تم توزيع الجدول، وبعض الدروس لم تتسع ⚠️' : 'تم توزيع الجدول ✓';
     const gf = document.getElementById('sp-gform');
@@ -374,5 +404,5 @@
     ['studyPlan', 'examStudy'].forEach(k => { if (src[k] && (!t[k] || (src[k].t || 0) > (t[k].t || 0))) t[k] = src[k]; });
   }
 
-  window.NQStudy = { MOE, moeBox, moeMissing, addMoe, bindMoe, build, planHtml, bindPlan, renderPage, todayItems, active, merge, scopeTree, bindTree, readTree, scopeSummary };
+  window.NQStudy = { MOE, moeBox, moeMissing, addMoe, bindMoe, build, planHtml, bindPlan, renderPage, todayItems, active, merge, scopeTree, bindTree, readTree, scopeSummary, openScopeDialog };
 })();
