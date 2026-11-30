@@ -1,6 +1,8 @@
-/* جدول المذاكرة: توزيع ذكي للدروس على الأيام حسب حجم كل درس ومستوى الطالب ومواعيد الاختبارات،
-   + جدول اختبارات وزارة التربية الجاهز (يُضاف لجدول الاختبارات بضغطة).
-   الجدول يُحفظ في ملف الطالب (p.studyPlan) ويُزامن مع أجهزة الأسرة. */
+/* جداول المذاكرة:
+   ١) «جدول المذاكرة»: يحدد ولي الأمر بدايته ونهايته (مثلاً حتى قبل الاختبارات بيومين)، ويمر على كل الدروس المقررة بالتناوب بين المواد.
+   ٢) «جدول فترة الاختبارات»: يبدأ بعد الأول ويُبنى من جدول الاختبارات؛ الأيام قبل كل اختبار لمادته فقط، واليوم السابق له لاختباراتها الشاملة وأخطائها.
+   الدروس المقررة تُحدَّد داخل كل اختبار (e.scope) ويستخدمها الجدولان.
+   + جدول اختبارات وزارة التربية الجاهز. يُحفظ في ملف الطالب (p.studyPlan و p.examStudy) ويُزامن مع أجهزة الأسرة. */
 (function () {
   const N = () => window.NQ;
   const esc = s => N().esc(s == null ? '' : s);
@@ -17,9 +19,10 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, Math.round(x)));
   const minsTxt = m => m >= 60 ? (m % 60 ? `${num(Math.floor(m / 60))} س ${num(m % 60)} د` : m === 60 ? 'ساعة' : m === 120 ? 'ساعتان' : `${num(m / 60)} ساعات`) : `${num(m)} د`;
   const canEdit = (p, who) => who === 'parent' || p.examPerm === 'edit';
+  const unitShort = u => String(u.name).split(':')[0].trim();
+  const lessonName = l => l.name.includes(l.short) ? l.name : l.short + ': ' + l.name;
 
   /* ================= جدول وزارة التربية ================= */
-  // نهاية الفترة الدراسية الأولى للعام 2026/2027 – المرحلة المتوسطة (الصفوف الموجودة في المنصة)
   const MOE = {
     title: 'اختبارات نهاية الفترة الدراسية الأولى 2026/2027',
     grades: {
@@ -31,13 +34,12 @@
   const moeMissing = p => moeRows(p).filter(([sid, d]) => !(p.exams || []).some(e => e.sid === sid && e.date === d));
   function addMoe(p) {
     const add = moeMissing(p);
-    p.exams = (p.exams || []).concat(add.map(([sid, date, time]) => ({ id: N().newId(), sid, date, time, note: 'حسب جدول وزارة التربية', by: 'moe', created: Date.now() })));
+    p.exams = (p.exams || []).concat(add.map(([sid, date, time]) => ({ id: N().newId(), sid, date, time, note: 'حسب جدول وزارة التربية', by: 'moe', created: Date.now(), t: Date.now() })));
     return add.length;
   }
-  // زر الإضافة داخل جدول الاختبارات
   function moeBox(p) {
     const miss = moeMissing(p); if (!miss.length) return '';
-    return `<div class="sp-moe"><span aria-hidden="true">🏛️</span><div><b>جدول وزارة التربية متاح</b><small>${esc(MOE.title)} · ${esc(p.grade)} · ${num(miss.length)} ${miss.length <= 10 ? 'مواعيد' : 'موعداً'}</small></div>
+    return `<div class="sp-moe"><span aria-hidden="true">🏛️</span><div><b>جدول وزارة التربية متاح</b><small>${esc(MOE.title)} · ${esc(p.grade)} · ${num(miss.length)} ${miss.length <= 10 ? 'مواعيد' : 'موعداً'}. بعد الإضافة حدّد الدروس المقررة لكل اختبار.</small></div>
       <button type="button" class="btn small" data-spmoe="${esc(p.id)}">أضف المواعيد</button></div>`;
   }
   function bindMoe(p, done) {
@@ -46,229 +48,331 @@
     });
   }
 
+  /* ================= الدروس المقررة (داخل كل اختبار) ================= */
+  const allKeys = s => s.units.flatMap(u => u.lessons.map(l => u.id + '/' + l.id));
+  // أقرب اختبار قادم للمادة بعد تاريخ معيّن
+  const examFor = (p, sid, from) => (p.exams || []).filter(e => e.sid === sid && e.date > (from || ymd())).sort((a, b) => a.date < b.date ? -1 : 1)[0] || null;
+  const scopeOf = (p, sid, from) => { const e = examFor(p, sid, from); return e && Array.isArray(e.scope) && e.scope.length ? e.scope : null; };
+  function scopeSummary(s, keys) {
+    if (!keys) return 'كل الدروس';
+    const set = new Set(keys);
+    const parts = s.units.map(u => { const n = u.lessons.filter(l => set.has(u.id + '/' + l.id)).length; return !n ? '' : n === u.lessons.length ? `${unitShort(u)} كاملة` : `${unitShort(u)} (${num(n)} من ${num(u.lessons.length)} ${u.lessons.length <= 10 ? 'دروس' : 'درساً'})`; }).filter(Boolean);
+    return parts.join(' · ') || 'لم يُحدَّد';
+  }
+  // شجرة اختيار: الوحدة تختار كل دروسها، ويمكن إلغاء درس منها
+  function scopeTree(s, keys) {
+    const set = keys ? new Set(keys) : null;
+    return `<div class="sc-tree">${s.units.map(u => {
+      const ls = u.lessons.map(l => ({ k: u.id + '/' + l.id, l })), on = ls.filter(x => !set || set.has(x.k)).length;
+      return `<details class="sc-unit"><summary><label class="gm-check"><input type="checkbox" data-tu="${u.id}" ${on === ls.length ? 'checked' : ''} ${on && on < ls.length ? 'data-ind="1"' : ''}> <b>${esc(u.name)}</b> <small class="muted" data-tn="${u.id}">${num(on)} من ${num(ls.length)}</small></label></summary>
+        <div class="sc-lessons">${ls.map(x => `<label class="gm-check"><input type="checkbox" data-tl="${u.id}" value="${esc(x.k)}" ${!set || set.has(x.k) ? 'checked' : ''}> ${esc(lessonName(x.l))}</label>`).join('')}</div></details>`;
+    }).join('')}</div>`;
+  }
+  function bindTree(root) {
+    const upd = uid => {
+      const ls = [...root.querySelectorAll(`[data-tl="${uid}"]`)], on = ls.filter(x => x.checked).length, u = root.querySelector(`[data-tu="${uid}"]`);
+      u.checked = on === ls.length; u.indeterminate = on > 0 && on < ls.length;
+      const t = root.querySelector(`[data-tn="${uid}"]`); if (t) t.textContent = `${num(on)} من ${num(ls.length)}`;
+    };
+    root.querySelectorAll('[data-tu]').forEach(u => {
+      if (u.dataset.ind) u.indeterminate = true;
+      u.onclick = e => e.stopPropagation();
+      u.onchange = () => { root.querySelectorAll(`[data-tl="${u.dataset.tu}"]`).forEach(x => { x.checked = u.checked; }); upd(u.dataset.tu); };
+    });
+    root.querySelectorAll('[data-tl]').forEach(x => x.onchange = () => upd(x.dataset.tl));
+  }
+  const readTree = root => { const all = [...root.querySelectorAll('[data-tl]')], on = all.filter(x => x.checked).map(x => x.value); return on.length === all.length ? null : on; };
+
   /* ================= محرك التوزيع ================= */
   // تقدير الوقت: مذاكرة الدرس من الكتاب (~١٠ د) + دقيقة لكل سؤال، وأقل للدروس التي سبق حلها
-  function lessonTasks(p, s, units) {
-    const st = N().subjectStats(s, p.records), out = [];
-    s.units.forEach(u => {
-      if (units && !units.includes(u.id)) return;
-      u.lessons.forEach(l => {
-        const key = u.id + '/' + l.id, q = (l.questions || []).length, b = st.best[key];
-        const name = l.name.includes(l.short) ? l.name : l.short + ': ' + l.name;
-        if (b == null) out.push({ sid: s.id, key, k: 'learn', mins: clamp(10 + q, 15, 45), name });
-        else if (b < 80) out.push({ sid: s.id, key, k: 'weak', mins: clamp(5 + q * 0.8, 10, 35), name, b });
-        else out.push({ sid: s.id, key, k: 'review', mins: clamp(q * 0.4, 5, 12), name, b, opt: true });
-      });
-    });
-    return out;
+  function lessonTasks(p, s, scope, mode) {
+    const st = N().subjectStats(s, p.records), set = scope ? new Set(scope) : null, out = [];
+    s.units.forEach(u => u.lessons.forEach(l => {
+      const key = u.id + '/' + l.id; if (set && !set.has(key)) return;
+      const q = (l.questions || []).length, b = st.best[key], name = lessonName(l);
+      if (mode === 'exam') {
+        // فترة الاختبارات = مراجعة: كل الدروس اختيارية تملأ الوقت المتبقي بعد المراجعة الختامية، الأضعف أولاً
+        if (b == null || b < 80) out.push({ sid: s.id, key, u: u.id, k: 'weak', mins: clamp(5 + q * 0.5, 8, 20), name, b, opt: true, rank: b == null ? -1 : b });
+        else out.push({ sid: s.id, key, u: u.id, k: 'review', mins: clamp(q * 0.3, 4, 10), name, b, opt: true, rank: b });
+        return;
+      }
+      if (b == null) out.push({ sid: s.id, key, u: u.id, k: 'learn', mins: clamp(10 + q, 10, 45), name });
+      else if (b < 80) out.push({ sid: s.id, key, u: u.id, k: 'weak', mins: clamp(5 + q * 0.8, 10, 35), name, b });
+      else out.push({ sid: s.id, key, u: u.id, k: 'review', mins: clamp(q * 0.4, 5, 12), name, b, opt: true });
+    }));
+    return mode === 'exam' ? out.sort((a, b) => a.rank - b.rank) : out;
   }
-  function finalTasks(p, s, units) {
-    const out = [];
-    s.units.forEach(u => { if ((!units || units.includes(u.id)) && u.lessons.length > 1) out.push({ sid: s.id, key: u.id + '/exam', k: 'unit', mins: 15, name: 'الاختبار الشامل: ' + u.name.split(':')[0] }); });
+  function finalTasks(p, s, scope) {
+    const set = scope ? new Set(scope) : null, out = [];
+    s.units.forEach(u => { if (u.lessons.length > 1 && (!set || u.lessons.some(l => set.has(u.id + '/' + l.id)))) out.push({ sid: s.id, key: u.id + '/exam', u: u.id, k: 'unit', mins: 15, name: 'الاختبار الشامل: ' + unitShort(u) }); });
     const wrong = (p.wrong && p.wrong[s.id] || []).length;
     out.push({ sid: s.id, key: 'mistakes', k: 'mistakes', mins: clamp(5 + wrong * 0.5, 10, 25), name: 'مراجعة أخطاء المادة' });
     return out;
   }
-  // cfg: { start, days, mins, maxSubs, off: [أيام الأسبوع], subs: { sid: [وحدات] | null }, useExams }
-  function build(p, cfg) {
+  /* mode 'general': cfg { start, end, mins, maxSubs, off, subs: [sid] }
+     mode 'exam'   : cfg { start, end, mins, maxSubs, off } والمواد = كل مادة لها اختبار بعد البداية */
+  function build(p, cfg, mode) {
     const NQ = N();
-    const dates = []; for (let i = 0; i < cfg.days; i++) { const d = addDays(cfg.start, i); if (!cfg.off.includes(dAt(d).getDay())) dates.push(d); }
-    if (!dates.length) return { error: 'لا توجد أيام مذاكرة بعد استبعاد أيام الراحة.' };
-    const exams = cfg.useExams ? (p.exams || []).filter(e => cfg.subs[e.sid] !== undefined && e.date > cfg.start) : [];
-    const examOf = sid => exams.filter(e => e.sid === sid).sort((a, b) => a.date < b.date ? -1 : 1)[0];
-    const days = dates.map(date => ({ date, exam: exams.filter(e => e.date === date).map(e => e.sid), items: [], used: 0 }));
-    const S = Object.keys(cfg.subs).map(sid => {
+    const dates = []; for (let d = cfg.start; d <= cfg.end; d = addDays(d, 1)) if (!(cfg.off || []).includes(dAt(d).getDay())) dates.push(d);
+    if (!dates.length) return { error: 'لا توجد أيام مذاكرة في هذه الفترة بعد استبعاد أيام الراحة.' };
+    const days = dates.map(date => ({ date, exam: (p.exams || []).filter(e => e.date === date).map(e => e.sid), items: [], used: 0 }));
+    const sids = mode === 'exam' ? [...new Set((p.exams || []).filter(e => e.date > cfg.start && e.date <= addDays(cfg.end, 1)).map(e => e.sid))] : cfg.subs;
+    const scope = {};
+    const S = sids.map(sid => {
       const s = NQ.subjectById(sid); if (!s) return null;
-      const ex = examOf(sid);
-      // آخر يوم مذاكرة للمادة: اليوم السابق لاختبارها (أو آخر أيام الجدول)
+      const ex = examFor(p, sid, mode === 'exam' ? addDays(cfg.start, -1) : cfg.start), sc = scopeOf(p, sid, mode === 'exam' ? addDays(cfg.start, -1) : cfg.start);
+      scope[sid] = sc;
       let dl = days.length - 1;
-      if (ex) { dl = -1; days.forEach((d, i) => { if (d.date < ex.date) dl = i; }); }
-      const lessons = lessonTasks(p, s, cfg.subs[sid]), finals = finalTasks(p, s, cfg.subs[sid]);
-      return { s, sid, ex, dl, q: ex ? lessons : lessons.concat(finals), finals: ex ? finals : [], left: [] };
+      // المادة لا تُوزَّع بعد اختبارها في الجدولين
+      if (ex) { let k = -1; days.forEach((d, i) => { if (d.date < ex.date) k = i; }); dl = mode === 'exam' ? k : Math.min(dl, k); }
+      const lessons = lessonTasks(p, s, sc, mode), finals = finalTasks(p, s, sc);
+      const pinned = mode === 'exam' && ex;
+      // في الجدول العام بدون اختبار للمادة: الاختبارات الشاملة في آخر دروسها
+      return { s, sid, ex, dl, q: pinned ? lessons : mode === 'general' && !ex ? lessons.concat(finals) : lessons, finals: pinned ? finals : [], toExam: ex ? between(cfg.start, ex.date) : 999 };
     }).filter(Boolean);
     const need = S.reduce((a, x) => a + x.q.filter(t => !t.opt).reduce((b, t) => b + t.mins, 0) + x.finals.reduce((b, t) => b + t.mins, 0), 0);
-    const remainMins = x => x.q.filter(t => !t.opt).reduce((a, t) => a + t.mins, 0);
+    // حصة عادلة: لكل مادة نصيب من الوقت بنسبة ما تحتاجه، مع وزن أكبر للأقرب اختباراً،
+    // فإذا ضاق الوقت يتوزع النقص على كل المواد بدل أن تُظلم مادة صغيرة
+    S.forEach(x => { x.w = x.q.filter(t => !t.opt).reduce((a, t) => a + t.mins, 0) * (x.ex ? 1 + 1.5 / (1 + x.toExam / 7) : 1); x.got = 0; });
+    const W = S.reduce((a, x) => a + x.w, 0) || 1;
+    let capCum = 0;
     days.forEach((d, i) => {
-      const cap = cfg.mins * (d.exam.length ? 0.6 : 1);
-      // ١) مراجعة ختامية لكل مادة اختبارها غداً
-      const subs = new Set();
-      S.filter(x => x.ex && x.dl === i).forEach(x => { x.finals.forEach(t => { d.items.push(t); d.used += t.mins; }); x.finals = []; subs.add(x.sid); });
-      // ٢) اختيار المواد الأكثر إلحاحاً (وقت متبقٍّ ÷ أيام متبقية حتى موعدها)
-      const cand = S.filter(x => x.dl >= i && x.q.length && !subs.has(x.sid))
-        .map(x => ({ x, u: remainMins(x) / (x.dl - i + 1) + (x.q.some(t => !t.opt) ? 1000 : 0) })).sort((a, b) => b.u - a.u)
-        .slice(0, Math.max(0, cfg.maxSubs - subs.size)).map(c => c.x);
-      // ٣) ملء اليوم بالتناوب بين المواد المختارة، الأساسي قبل الاختياري
-      let progress = true;
-      while (progress) {
-        progress = false;
+      const cap = cfg.mins * (d.exam.length ? 0.6 : 1), subs = new Set();
+      capCum += cap;
+      // ١) المراجعة الختامية للمادة التي اختبارها غداً
+      S.filter(x => x.finals.length && x.dl === i).forEach(x => { x.finals.forEach(t => { d.items.push(t); d.used += t.mins; }); x.finals = []; if (mode !== 'exam') subs.add(x.sid); });
+      // ٢) اختيار المواد: فترة الاختبارات = الأقرب اختباراً أولاً، والعام = الأكثر دروساً متبقية (مع أولوية لقرب الاختبار)
+      const pool = S.filter(x => x.dl >= i && x.q.length && !subs.has(x.sid));
+      const cand = (mode === 'exam'
+        ? pool.sort((a, b) => a.dl - b.dl)
+        : pool.map(x => ({ x, u: (x.q.some(t => !t.opt) ? 1e6 : 0) + (x.w / W * capCum - x.got) })).sort((a, b) => b.u - a.u).map(c => c.x)
+      ).slice(0, Math.max(0, (cfg.maxSubs || 2) - subs.size));
+      // ٣) الملء بالتناوب، الأساسي قبل الاختياري
+      let moved = true;
+      while (moved) {
+        moved = false;
         for (const x of cand) {
-          const idx = x.q.findIndex(t => !t.opt) >= 0 ? x.q.findIndex(t => !t.opt) : 0;
-          const t = x.q[idx]; if (!t) continue;
+          const j = x.q.findIndex(t => !t.opt), idx = j >= 0 ? j : 0, t = x.q[idx]; if (!t) continue;
           if (d.used + t.mins > cap + 5 && d.used > 0) continue;
-          x.q.splice(idx, 1); d.items.push(t); d.used += t.mins; progress = true;
+          x.q.splice(idx, 1); d.items.push(t); d.used += t.mins; x.got += t.mins; moved = true;
         }
       }
     });
-    // ما لم يتسع (عدا المراجعات الاختيارية)
     const left = S.flatMap(x => x.q.filter(t => !t.opt).concat(x.finals));
-    const plan = {
-      id: NQ.newId(), t: Date.now(), created: Date.now(), cfg,
-      days: days.map(d => ({ date: d.date, exam: d.exam, items: d.items.map(({ sid, key, k, mins, name, b }) => ({ sid, key, k, mins, name, b })) })),
-      left: left.length, suggest: left.length ? Math.min(300, Math.ceil(need * 1.1 / days.length / 15) * 15) : null, leftNames: left.slice(0, 6).map(t => (NQ.subjectById(t.sid) || {}).name + ': ' + t.name)
+    return {
+      plan: {
+        id: NQ.newId(), t: Date.now(), created: Date.now(), mode, cfg, scope,
+        days: days.map(d => ({ date: d.date, exam: d.exam, items: d.items.map(({ sid, key, u, k, mins, name, b }) => ({ sid, key, u, k, mins, name, b })) })),
+        left: left.length, suggest: left.length ? Math.min(300, Math.ceil(need * 1.1 / days.length / 15) * 15) : null,
+        leftNames: left.slice(0, 6).map(t => (NQ.subjectById(t.sid) || {}).name + ': ' + t.name)
+      }
     };
-    return { plan };
   }
 
   /* ================= الحالة ================= */
-  const active = p => p && p.studyPlan && !p.studyPlan.deleted && p.studyPlan.days ? p.studyPlan : null;
+  const live = pl => pl && !pl.deleted && pl.days && pl.days.length ? pl : null;
+  const general = p => live(p && p.studyPlan);
+  const examPlanOf = p => live(p && p.examStudy);
+  const active = p => general(p) || examPlanOf(p);
+  const planEnd = pl => pl.days[pl.days.length - 1].date;
   const isDone = (p, pl, it) => p.records.some(r => r.date >= pl.created && r.subjectId === it.sid && r.key === it.key && (it.k === 'unit' || it.k === 'mistakes' || r.pct >= 50));
   function progress(p, pl) {
-    const today = ymd(); let due = 0, done = 0, late = 0, all = 0;
-    pl.days.forEach(d => d.items.forEach(it => { all++; const ok = isDone(p, pl, it); if (ok) done++; if (d.date <= today) { due++; if (!ok && d.date < today) late++; } }));
-    return { due, done, late, all, end: pl.days.length ? pl.days[pl.days.length - 1].date : today };
+    const today = ymd(); let done = 0, late = 0, all = 0;
+    pl.days.forEach(d => d.items.forEach(it => { all++; const ok = isDone(p, pl, it); if (ok) done++; else if (d.date < today) late++; }));
+    return { done, late, all, end: planEnd(pl) };
   }
-  const KIND = { learn: ['📖', 'مذاكرة الدرس من الكتاب ثم حل اختباره'], weak: ['🔁', 'مراجعة درس ضعيف وإعادة اختباره'], review: ['⚡', 'مراجعة سريعة لدرس متقن'], unit: ['🎓', 'اختبار شامل للوحدة'], mistakes: ['🧹', 'مراجعة الأخطاء'] };
-  // عناصر اليوم لبطاقة «خطة اليوم» عند الطالب
+  const KIND = { learn: ['📖', 'مذاكرة من الكتاب ثم حل الاختبار'], weak: ['🔁', 'درس ضعيف: مراجعة وإعادة الاختبار'], review: ['⚡', 'مراجعة سريعة'], unit: ['🎓', 'اختبار شامل للوحدة'], mistakes: ['🧹', 'مراجعة الأخطاء'] };
+  // مهام اليوم لبطاقة «خطة اليوم» عند الطالب (من الجدولين)
   function todayItems(p) {
-    const pl = active(p); if (!pl) return [];
-    const d = pl.days.find(x => x.date === ymd()); if (!d) return [];
-    return d.items.map(it => { const s = N().subjectById(it.sid); const ok = isDone(p, pl, it); return { ic: KIND[it.k][0], t: it.name, sub: `جدول المذاكرة · ${s ? s.name : ''} · ${minsTxt(it.mins)}`, done: ok, act: `data-ctask="${it.sid}|${esc(it.key)}"` }; });
+    const out = [];
+    [general(p), examPlanOf(p)].filter(Boolean).forEach(pl => {
+      const d = pl.days.find(x => x.date === ymd()); if (!d) return;
+      d.items.forEach(it => { const s = N().subjectById(it.sid); out.push({ ic: KIND[it.k][0], t: it.name, sub: `${pl.mode === 'exam' ? 'جدول فترة الاختبارات' : 'جدول المذاكرة'} · ${s ? s.name : ''} · ${minsTxt(it.mins)}`, done: isDone(p, pl, it), act: `data-ctask="${it.sid}|${esc(it.key)}"` }); });
+    });
+    return out;
   }
 
-  /* ================= الواجهة ================= */
-  const editing = new Set();
-  function defaults(p) {
-    const subs = N().SUBJECTS.filter(s => s.grade === p.grade);
-    const up = (p.exams || []).filter(e => e.date > ymd() && subs.some(s => s.id === e.sid));
-    const last = up.map(e => e.date).sort().pop();
-    return { start: ymd(), days: last ? Math.max(3, Math.min(60, between(ymd(), last))) : 10, mins: 60, maxSubs: 2, off: [], subs: up.length ? up.map(e => e.sid) : subs.map(s => s.id), useExams: !!up.length, hasExams: !!up.length };
+  /* ================= العرض: اليوم مجمّع حسب المادة ثم الوحدة ================= */
+  function dayGroups(p, pl, d, stu) {
+    const NQ = N(), today = ymd(), canStart = stu && d.date <= today, order = [];
+    const by = {}; d.items.forEach(it => { if (!by[it.sid]) { by[it.sid] = []; order.push(it.sid); } by[it.sid].push(it); });
+    const btn = it => isDone(p, pl, it) ? '<span class="sp-tick" aria-label="تم">✅</span>' : canStart ? `<button type="button" class="sp-go" data-ctask="${it.sid}|${esc(it.key)}">${NQ.gw ? NQ.gw('ابدأ', 'ابدئي') : 'ابدأ'}</button>` : '';
+    const lessonLine = it => `<li class="${isDone(p, pl, it) ? 'ok' : ''}"><span class="sp-k" title="${KIND[it.k][1]}" aria-hidden="true">${KIND[it.k][0]}</span><span class="sp-ln">${esc(it.name)}${it.b != null ? ` <small>(${num(it.b)}٪)</small>` : ''}</span><small class="sp-m">${minsTxt(it.mins)}</small>${btn(it)}</li>`;
+    return order.map(sid => {
+      const s = NQ.subjectById(sid); if (!s) return '';
+      const its = by[sid], lessons = its.filter(it => it.k === 'learn' || it.k === 'weak' || it.k === 'review'), finals = its.filter(it => it.k === 'unit' || it.k === 'mistakes');
+      const sc = pl.scope && pl.scope[sid] !== undefined ? pl.scope[sid] : null, set = sc ? new Set(sc) : null;
+      const units = [...new Set(lessons.map(it => it.u || it.key.split('/')[0]))];
+      const unitHtml = units.map(uid => {
+        const u = s.units.find(x => x.id === uid); if (!u) return '';
+        const mine = lessons.filter(it => (it.u || it.key.split('/')[0]) === uid), inScope = u.lessons.filter(l => !set || set.has(u.id + '/' + l.id)).length;
+        const full = pl.scope && mine.length === inScope && inScope > 1, doneN = mine.filter(it => isDone(p, pl, it)).length;
+        if (full) return `<details class="sp-u full"><summary><b>${esc(unitShort(u))} (${inScope === u.lessons.length ? 'كاملة' : 'كل المقرر منها'})</b> <small>${esc(String(u.name).split(':').slice(1).join(':').trim())} · ${num(mine.length)} ${mine.length <= 10 ? 'دروس' : 'درساً'} · ${doneN === mine.length ? '✅ تم' : num(doneN) + ' من ' + num(mine.length)}</small></summary><ul class="sp-ls">${mine.map(lessonLine).join('')}</ul></details>`;
+        return `<div class="sp-u"><b>${esc(unitShort(u))}</b><ul class="sp-ls">${mine.map(lessonLine).join('')}</ul></div>`;
+      }).join('');
+      const fin = finals.length ? `<ul class="sp-ls sp-fin">${finals.map(lessonLine).join('')}</ul>` : '';
+      return `<div class="sp-subj"><div class="sp-sh"><b>${s.icon} ${esc(s.name)}</b><small>${minsTxt(its.reduce((a, it) => a + it.mins, 0))}</small></div>${unitHtml}${fin}</div>`;
+    }).join('');
   }
-  function formHtml(p, who) {
-    const NQ = N(), subs = NQ.SUBJECTS.filter(s => s.grade === p.grade), pl = active(p), c = pl ? pl.cfg : null, df = defaults(p);
-    const chosen = c ? Object.keys(c.subs) : df.subs, units = sid => c && c.subs[sid] ? c.subs[sid] : null;
-    const opt = (v, cur, t) => `<option value="${v}" ${+cur === v ? 'selected' : ''}>${t}</option>`;
-    return `<form class="px-form sp-form" id="sp-form">
-      <fieldset class="wide sp-subs"><legend>المواد</legend>
-        ${subs.map(s => `<div class="sp-sub"><label class="gm-check"><input type="checkbox" data-spsub="${s.id}" ${chosen.includes(s.id) ? 'checked' : ''}> ${s.icon} ${esc(s.name)}</label>
-          <details><summary>الوحدات المقررة</summary>${s.units.map(u => `<label class="gm-check"><input type="checkbox" data-spunit="${s.id}" value="${u.id}" ${!units(s.id) || units(s.id).includes(u.id) ? 'checked' : ''}> ${esc(u.name)}</label>`).join('')}</details></div>`).join('')}
-      </fieldset>
-      <label><span>تاريخ البداية</span><input type="date" id="sp-start" value="${ymd()}" min="${ymd()}" required></label>
-      <label><span>عدد الأيام</span><input type="number" id="sp-days" min="2" max="60" value="${c ? c.days : df.days}" required></label>
-      <label><span>وقت المذاكرة اليومي</span><select id="sp-mins">${[...new Set([30, 45, 60, 90, 120, 150, 180, 240].concat(c ? [c.mins] : []))].sort((a, b) => a - b).map(m => opt(m, c ? c.mins : df.mins, minsTxt(m))).join('')}</select></label>
-      <label><span>عدد المواد في اليوم</span><select id="sp-max">${[1, 2, 3, 4].map(m => opt(m, c ? c.maxSubs : df.maxSubs, m === 1 ? 'مادة واحدة' : m === 2 ? 'مادتان' : num(m) + ' مواد')).join('')}</select></label>
-      <fieldset class="wide sp-off"><legend>أيام الراحة (بدون مذاكرة)</legend>${DOWS.map((d, i) => `<label class="gm-check"><input type="checkbox" data-spoff="${i}" ${(c ? c.off : df.off).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</fieldset>
-      ${df.hasExams ? `<label class="gm-check wide sp-useex"><input type="checkbox" id="sp-useex" ${!c || c.useExams ? 'checked' : ''}> رتّب الجدول حسب مواعيد الاختبارات: تنتهي كل مادة قبل اختبارها، واليوم السابق لكل اختبار لمراجعته فقط</label>` : `<p class="hint wide" style="margin:0">💡 أضف مواعيد الاختبارات في «جدول الاختبارات» ليُرتَّب الجدول حسبها تلقائياً.</p>`}
-      <p class="err wide" id="sp-err" role="alert"></p>
-      <div class="wide sp-acts"><button class="btn" type="submit">✨ وزّع الجدول</button>${pl ? '<button type="button" class="btn ghost" data-spcancel>إلغاء</button>' : ''}</div>
-    </form>`;
+  function dayHtml(p, pl, d, stu) {
+    const NQ = N(), today = ymd(), isT = d.date === today, ex = d.exam.map(sid => NQ.subjectById(sid)).filter(Boolean);
+    return `<div class="sp-day${isT ? ' today' : ''}${d.date < today ? ' past' : ''}">
+      <div class="sp-dh"><b>${isT ? 'اليوم · ' : ''}${esc(fday(d.date))}</b><small>${d.items.length ? minsTxt(d.items.reduce((a, it) => a + it.mins, 0)) : ''}</small></div>
+      ${ex.length ? `<div class="sp-ex">🎯 اختبار ${ex.map(s => esc(s.name)).join(' و')} صباح اليوم</div>` : ''}
+      ${d.items.length ? dayGroups(p, pl, d, stu) : `<p class="muted sp-rest">${ex.length ? 'يوم اختبار' : 'يوم راحة'}</p>`}
+    </div>`;
   }
   function viewHtml(p, who, pl) {
-    const NQ = N(), pr = progress(p, pl), today = ymd(), edit = canEdit(p, who), stu = who === 'student';
+    const pr = progress(p, pl), today = ymd(), edit = canEdit(p, who), stu = who === 'student';
     const totalMins = pl.days.reduce((a, d) => a + d.items.reduce((b, it) => b + it.mins, 0), 0);
-    const nItems = pl.days.reduce((a, d) => a + d.items.length, 0);
-    const past = pl.days.filter(d => d.date < today && d.date !== today), now = pl.days.filter(d => d.date >= today);
-    const dayHtml = d => {
-      const isT = d.date === today, ex = d.exam.map(sid => NQ.subjectById(sid)).filter(Boolean);
-      return `<div class="sp-day${isT ? ' today' : ''}${d.date < today ? ' past' : ''}">
-        <div class="sp-dh"><b>${isT ? 'اليوم · ' : ''}${esc(fday(d.date))}</b><small>${d.items.length ? minsTxt(d.items.reduce((a, it) => a + it.mins, 0)) : ''}</small></div>
-        ${ex.length ? `<div class="sp-ex">🎯 اختبار ${ex.map(s => esc(s.name)).join(' و')} صباح اليوم</div>` : ''}
-        ${d.items.length ? `<ul class="sp-items">${d.items.map(it => {
-          const s = NQ.subjectById(it.sid), ok = isDone(p, pl, it), [ic, lab] = KIND[it.k];
-          return `<li class="${ok ? 'ok' : ''}"><span class="sp-ic" aria-hidden="true">${ok ? '✅' : ic}</span><div><b>${s ? s.icon + ' ' + esc(s.name) : ''} · ${esc(it.name)}</b><small>${lab}${it.b != null ? ` (أفضل درجة ${num(it.b)}٪)` : ''} · ${minsTxt(it.mins)}</small></div>
-            ${stu && !ok && d.date <= today ? `<button type="button" class="btn small ghost" data-ctask="${it.sid}|${esc(it.key)}">${NQ.gw ? NQ.gw('ابدأ', 'ابدئي') : 'ابدأ'}</button>` : ok ? '<small class="sp-done">تم</small>' : ''}</li>`;
-        }).join('')}</ul>` : `<p class="muted sp-rest">${ex.length ? 'يوم اختبار · راحة بعده' : 'يوم راحة'}</p>`}
-      </div>`;
-    };
+    const past = pl.days.filter(d => d.date < today), now = pl.days.filter(d => d.date >= today);
+    const tag = pl.mode === 'exam' ? 'x' : 'g';
     return `<div class="sp-sum">
         <div><b>${num(pl.days.length)}</b><small>يوم مذاكرة</small></div>
-        <div><b>${num(nItems)}</b><small>مهمة</small></div>
+        <div><b>${num(pr.all)}</b><small>مهمة</small></div>
         <div><b>${minsTxt(Math.round(totalMins / Math.max(1, pl.days.length)))}</b><small>متوسط اليوم</small></div>
         <div><b>${num(pr.done)} / ${num(pr.all)}</b><small>تم إنجازه</small></div>
       </div>
       <div class="db-bar"><i style="width:${Math.round(pr.done / Math.max(1, pr.all) * 100)}%;background:var(--ok)"></i></div>
-      <p class="muted" style="margin:0">من ${esc(fshort(pl.days[0].date))} إلى ${esc(fshort(pr.end))}${pl.cfg.useExams ? ' · مرتّب حسب جدول الاختبارات' : ''}. تُعلَّم المهمة «تم» تلقائياً عند حل اختبارها على المنصة.</p>
-      ${pr.late ? `<div class="sp-late">⏳ ${num(pr.late)} ${pr.late === 1 ? 'مهمة متأخرة' : pr.late <= 10 ? 'مهام متأخرة' : 'مهمة متأخرة'} من الأيام السابقة${edit ? '<button type="button" class="btn small" data-spredo>أعد توزيع ما تبقى</button>' : ''}</div>` : ''}
-      ${pl.left ? `<div class="sp-warn">⚠️ الوقت لا يكفي لـ${num(pl.left)} ${pl.left <= 10 ? 'دروس' : 'درساً'} (منها: ${pl.leftNames.map(esc).join('، ')}). ${pl.suggest && pl.suggest > pl.cfg.mins ? `الوقت المطلوب لتغطية كل الدروس: <b>${minsTxt(pl.suggest)}</b> يومياً تقريباً، أو قلّل الوحدات المقررة.` : 'زِد عدد الأيام أو المواد في اليوم، أو قلّل الوحدات المقررة.'}${edit && pl.suggest && pl.suggest > pl.cfg.mins ? `<button type="button" class="btn small" data-spsug>أعد التوزيع: ${minsTxt(pl.suggest)} يومياً</button>` : ''}</div>` : ''}
-      ${past.length ? `<details class="sp-past"><summary>الأيام السابقة (${num(past.length)})</summary>${past.map(dayHtml).join('')}</details>` : ''}
-      <div class="sp-days">${now.map(dayHtml).join('')}</div>
-      <div class="sp-acts"><button type="button" class="btn ghost small" data-spprint>🖨️ طباعة الجدول</button>${edit ? '<button type="button" class="btn ghost small" data-spedit>⚙️ تعديل الإعدادات وإعادة التوزيع</button><button type="button" class="linkish" data-spdel>حذف الجدول</button>' : ''}</div>`;
+      <p class="muted" style="margin:0">من ${esc(fshort(pl.days[0].date))} إلى ${esc(fshort(pr.end))}. تُعلَّم المهمة ✅ تلقائياً عند حل اختبارها على المنصة. 📖 درس جديد · 🔁 درس ضعيف · ⚡ مراجعة سريعة · 🎓 اختبار شامل · 🧹 مراجعة الأخطاء</p>
+      ${pl.mode === 'exam' && pl.created < dAt(pl.days[0].date).getTime() ? (today < pl.days[0].date
+        ? `<p class="hint" style="margin:0">💡 هذا جدول مراجعة: المراجعة الختامية لكل مادة ثابتة، والوقت الباقي لدروسها الأضعف أولاً. عند بدايته (${esc(fshort(pl.days[0].date))}) ستظهر دعوة لتحديثه حسب آخر مستوى.</p>`
+        : `<div class="sp-late">🔄 بدأت فترة الاختبارات: حدّث الجدول ليأخذ بآخر مستوى بعد «جدول المذاكرة»${edit ? `<button type="button" class="btn small" data-spredo="${tag}">حدّث الجدول</button>` : ''}</div>`) : ''}
+      ${now.length && pr.late ? `<div class="sp-late">⏳ ${num(pr.late)} ${pr.late === 1 ? 'مهمة متأخرة' : pr.late <= 10 ? 'مهام متأخرة' : 'مهمة متأخرة'} من الأيام السابقة${edit ? `<button type="button" class="btn small" data-spredo="${tag}">أعد توزيع ما تبقى</button>` : ''}</div>` : ''}
+      ${pl.left ? `<div class="sp-warn">⚠️ الوقت لا يكفي لـ${num(pl.left)} ${pl.left <= 10 ? 'دروس' : 'درساً'} (منها: ${pl.leftNames.map(esc).join('، ')}). ${pl.suggest && pl.suggest > pl.cfg.mins ? `الوقت المطلوب لتغطيتها: <b>${minsTxt(pl.suggest)}</b> يومياً تقريباً، أو قلّل الدروس المقررة.` : 'زِد الأيام أو المواد في اليوم، أو قلّل الدروس المقررة.'}${edit && pl.suggest && pl.suggest > pl.cfg.mins ? `<button type="button" class="btn small" data-spsug="${tag}">أعد التوزيع: ${minsTxt(pl.suggest)} يومياً</button>` : ''}</div>` : ''}
+      ${past.length ? `<details class="sp-past"><summary>الأيام السابقة (${num(past.length)})</summary>${past.map(d => dayHtml(p, pl, d, stu)).join('')}</details>` : ''}
+      <div class="sp-days">${now.map(d => dayHtml(p, pl, d, stu)).join('')}</div>
+      <div class="sp-acts"><button type="button" class="btn ghost small" data-spprint="${tag}">🖨️ طباعة الجدول</button>${edit ? `<button type="button" class="btn ghost small" data-spedit="${tag}">⚙️ تعديل الإعدادات</button><button type="button" class="linkish" data-spdel="${tag}">حذف الجدول</button>` : ''}</div>`;
   }
+  // ملخص المقرر أعلى الصفحة
+  function scopeBox(p, who) {
+    const NQ = N(), ex = (p.exams || []).filter(e => e.date > ymd()).sort((a, b) => a.date < b.date ? -1 : 1);
+    const seen = new Set(), rows = ex.filter(e => !seen.has(e.sid) && seen.add(e.sid)).map(e => { const s = NQ.subjectById(e.sid); return s ? `<li><b>${s.icon} ${esc(s.name)}</b> <small class="muted">${esc(fshort(e.date))}</small><span>${esc(scopeSummary(s, Array.isArray(e.scope) && e.scope.length ? e.scope : null))}</span></li>` : ''; }).join('');
+    if (!rows) return '';
+    return `<details class="sp-scope" open><summary>📚 المقرر حسب جدول الاختبارات</summary><ul>${rows}</ul>
+      <small class="muted">${who === 'parent' ? 'لتغيير الدروس المقررة: تبويب «جدول الاختبارات» ← «📚 المقرر» بجانب كل اختبار، ثم أعد توزيع الجدول.' : 'يحدد ولي أمرك الدروس المقررة لكل اختبار.'}</small></details>`;
+  }
+  const editing = new Set();
+  const opt = (v, cur, t) => `<option value="${v}" ${+cur === v ? 'selected' : ''}>${t}</option>`;
+  const minsSel = (id, cur) => `<select id="${id}">${[...new Set([30, 45, 60, 90, 120, 150, 180, 240].concat(cur ? [cur] : []))].sort((a, b) => a - b).map(m => opt(m, cur, minsTxt(m))).join('')}</select>`;
+  const upExams = p => (p.exams || []).filter(e => e.date > ymd()).sort((a, b) => a.date < b.date ? -1 : 1);
+  function generalForm(p) {
+    const NQ = N(), subs = NQ.SUBJECTS.filter(s => s.grade === p.grade), pl = general(p), c = pl && pl.cfg && pl.cfg.end ? pl.cfg : null;
+    const ex = upExams(p).filter(e => subs.some(s => s.id === e.sid)), first = ex[0], exSids = [...new Set(ex.map(e => e.sid))];
+    const dEnd = first ? addDays(first.date, -3) : addDays(ymd(), 9);
+    const chosen = c ? c.subs : exSids.length ? exSids : subs.map(s => s.id);
+    return `<form class="px-form sp-form" id="sp-gform">
+      <label><span>بداية الجدول</span><input type="date" id="sp-gs" value="${c && c.start >= ymd() ? c.start : ymd()}" min="${ymd()}" required></label>
+      <label><span>نهاية الجدول</span><input type="date" id="sp-ge" value="${c ? c.end : dEnd >= ymd() ? dEnd : addDays(ymd(), 1)}" min="${ymd()}" required></label>
+      ${first ? `<p class="hint wide" style="margin:0">💡 أول اختبار ${esc(fday(first.date))}. الافتراضي أن ينتهي هذا الجدول قبله بيومين، ثم يبدأ «جدول فترة الاختبارات».</p>` : ''}
+      <label><span>وقت المذاكرة اليومي</span>${minsSel('sp-gm', c ? c.mins : 90)}</label>
+      <label><span>عدد المواد في اليوم</span><select id="sp-gx">${[1, 2, 3, 4].map(m => opt(m, c ? c.maxSubs : 2, m === 1 ? 'مادة واحدة' : m === 2 ? 'مادتان' : num(m) + ' مواد')).join('')}</select></label>
+      <fieldset class="wide sp-chk"><legend>المواد</legend>${subs.map(s => `<label class="gm-check"><input type="checkbox" data-gsub="${s.id}" ${chosen.includes(s.id) ? 'checked' : ''}> ${s.icon} ${esc(s.name)}</label>`).join('')}</fieldset>
+      <fieldset class="wide sp-chk"><legend>أيام الراحة (بدون مذاكرة)</legend>${DOWS.map((d, i) => `<label class="gm-check"><input type="checkbox" data-goff="${i}" ${(c ? c.off : []).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</fieldset>
+      <p class="err wide" id="sp-gerr" role="alert"></p>
+      <div class="wide sp-acts"><button class="btn" type="submit">✨ وزّع الجدول</button>${pl ? '<button type="button" class="btn ghost" data-spcancel="g">إلغاء</button>' : ''}</div>
+    </form>`;
+  }
+  function examForm(p) {
+    const ex = upExams(p); if (!ex.length) return '';
+    const pl = examPlanOf(p), c = pl && pl.cfg, g = general(p);
+    const dStart = g && planEnd(g) >= ymd() ? addDays(planEnd(g), 1) : ymd(), dEnd = addDays(ex[ex.length - 1].date, -1);
+    return `<form class="px-form sp-form" id="sp-xform">
+      <label><span>البداية</span><input type="date" id="sp-xs" value="${c && c.start >= ymd() ? c.start : dStart}" min="${ymd()}" required></label>
+      <label><span>النهاية (قبل آخر اختبار)</span><input type="date" id="sp-xe" value="${c ? c.end : dEnd}" min="${ymd()}" required></label>
+      <label><span>وقت المذاكرة اليومي</span>${minsSel('sp-xm', c ? c.mins : 120)}</label>
+      <p class="hint wide" style="margin:0">الأيام قبل كل اختبار تكون لمادته فقط، واليوم السابق له لاختباراتها الشاملة ومراجعة أخطائها. يوم الاختبار نفسه أخف.</p>
+      <p class="err wide" id="sp-xerr" role="alert"></p>
+      <div class="wide sp-acts"><button class="btn" type="submit">✨ أنشئ جدول فترة الاختبارات</button>${pl ? '<button type="button" class="btn ghost" data-spcancel="x">إلغاء</button>' : ''}</div>
+    </form>`;
+  }
+  const tabOf = {};
   function planHtml(p, who) {
-    const pl = active(p), edit = canEdit(p, who), fn = esc(String(p.name || '').split(' ')[0]);
-    const sub = who === 'parent' ? `تتوزع الدروس على الأيام حسب حجم كل درس ومستوى ${fn} فيه ومواعيد الاختبارات، وتظهر مهام كل يوم في صفحة ${fn}`
-      : 'دروسك موزعة على الأيام حسب حجم كل درس ومستواك فيه ومواعيد اختباراتك';
+    const g = general(p), x = examPlanOf(p), edit = canEdit(p, who), fn = esc(String(p.name || '').split(' ')[0]);
+    const hasEx = upExams(p).length > 0;
+    let tab = tabOf[p.id]; if (!tab) tab = x && !(g && planEnd(g) >= ymd()) ? 'x' : 'g'; tabOf[p.id] = tab;
+    const sub = who === 'parent' ? `تتوزع الدروس المقررة على الأيام حسب حجم كل درس ومستوى ${fn} فيه، وتظهر مهام كل يوم في صفحة ${fn}` : 'دروسك المقررة موزعة على الأيام حسب حجم كل درس ومستواك فيه';
+    const seg = (k, t, has) => `<button type="button" class="seg${tab === k ? ' on' : ''}" aria-pressed="${tab === k}" data-sptab="${k}">${t}${has ? ' ✓' : ''}</button>`;
+    let body;
+    if (tab === 'g') body = g && !editing.has(p.id + 'g') ? viewHtml(p, who, g) : edit ? generalForm(p) : '<p class="empty">لم يُنشأ جدول مذاكرة بعد. يستطيع ولي أمرك إنشاءه من صفحته.</p>';
+    else body = !hasEx && !x ? `<p class="empty">${edit ? 'أضف مواعيد الاختبارات أولاً من «جدول الاختبارات»، ثم أنشئ جدول هذه الفترة.' : 'لا توجد اختبارات قادمة.'}</p>`
+      : x && !editing.has(p.id + 'x') ? viewHtml(p, who, x) : edit ? examForm(p) : '<p class="empty">لم يُنشأ جدول فترة الاختبارات بعد.</p>';
     return `<section class="card px-card sp-card" id="sp-card">
       <div class="xs-head"><div><h2>📆 جدول المذاكرة</h2><small class="muted">${sub}</small></div></div>
-      ${pl && !editing.has(p.id) ? viewHtml(p, who, pl) : edit ? formHtml(p, who) : '<p class="empty">لم يُنشأ جدول مذاكرة بعد. يستطيع ولي أمرك إنشاءه من صفحته.</p>'}
+      ${moeBoxIf(p, who)}
+      ${scopeBox(p, who)}
+      <div class="segs sp-tabs" role="group" aria-label="الجدول">${seg('g', '١. جدول المذاكرة', !!g)}${seg('x', '٢. جدول فترة الاختبارات', !!x)}</div>
+      ${body}
     </section>`;
   }
-  function readForm(p) {
-    const q = s => document.querySelector(s), subs = {};
-    document.querySelectorAll('[data-spsub]').forEach(b => {
-      if (!b.checked) return; const sid = b.dataset.spsub;
-      const us = [...document.querySelectorAll(`[data-spunit="${sid}"]`)], on = us.filter(x => x.checked).map(x => x.value);
-      subs[sid] = on.length === us.length ? null : on;
-    });
-    return {
-      start: q('#sp-start').value || ymd(), days: Math.max(2, Math.min(60, +q('#sp-days').value || 10)), mins: +q('#sp-mins').value || 60, maxSubs: +q('#sp-max').value || 2,
-      off: [...document.querySelectorAll('[data-spoff]')].filter(x => x.checked).map(x => +x.dataset.spoff), subs, useExams: !!(q('#sp-useex') && q('#sp-useex').checked)
-    };
-  }
+  const moeBoxIf = (p, who) => canEdit(p, who) ? moeBox(p) : '';
+  const readChecks = attr => [...document.querySelectorAll(`[${attr}]`)].filter(x => x.checked).map(x => x.getAttribute(attr));
   function bindPlan(p, who, rerender) {
     const NQ = N(), card = document.getElementById('sp-card'); if (!card) return;
     bindMoe(p, rerender);
-    const save = (plan, msg) => { plan.by = who; p.studyPlan = plan; NQ.persist(); editing.delete(p.id); NQ.toast(msg); rerender(); };
-    const f = document.getElementById('sp-form');
-    if (f) {
-      f.onsubmit = e => {
-        e.preventDefault(); const err = document.getElementById('sp-err'), cfg = readForm(p);
-        if (!Object.keys(cfg.subs).length) { err.textContent = 'اختر مادة واحدة على الأقل.'; return; }
-        if (Object.values(cfg.subs).some(u => u && !u.length)) { err.textContent = 'كل مادة مختارة تحتاج وحدة واحدة على الأقل.'; return; }
-        if (cfg.off.length >= 7) { err.textContent = 'لا يمكن أن تكون كل الأيام راحة.'; return; }
-        const r = build(p, cfg); if (r.error) { err.textContent = r.error; return; }
-        save(r.plan, r.plan.left ? 'تم توزيع الجدول، وبعض الدروس لم تتسع ⚠️' : 'تم توزيع الجدول ✓');
-      };
-      // اختيار المادة يفعّل/يعطّل وحداتها
-      const sync = () => document.querySelectorAll('[data-spsub]').forEach(b => document.querySelectorAll(`[data-spunit="${b.dataset.spsub}"]`).forEach(u => { u.disabled = !b.checked; }));
-      document.querySelectorAll('[data-spsub]').forEach(b => b.onchange = sync); sync();
-      const c = card.querySelector('[data-spcancel]'); if (c) c.onclick = () => { editing.delete(p.id); rerender(); };
-    }
-    const ed = card.querySelector('[data-spedit]'); if (ed) ed.onclick = () => { editing.add(p.id); rerender(); };
-    const dl = card.querySelector('[data-spdel]'); if (dl) dl.onclick = async () => {
-      if (!(await NQ.ask('حذف جدول المذاكرة؟ يمكنك إنشاء جدول جديد بعدها.', 'حذف', true))) return;
-      p.studyPlan = { deleted: true, t: Date.now() }; NQ.persist(); rerender();
+    card.querySelectorAll('[data-sptab]').forEach(b => b.onclick = () => { tabOf[p.id] = b.dataset.sptab; rerender(); });
+    const save = (field, plan, msg) => { plan.by = who; p[field] = plan; NQ.persist(); editing.delete(p.id + (field === 'examStudy' ? 'x' : 'g')); NQ.toast(msg); rerender(); };
+    const msgOf = pl => pl.left ? 'تم توزيع الجدول، وبعض الدروس لم تتسع ⚠️' : 'تم توزيع الجدول ✓';
+    const gf = document.getElementById('sp-gform');
+    if (gf) gf.onsubmit = e => {
+      e.preventDefault(); const err = document.getElementById('sp-gerr');
+      const cfg = { start: document.getElementById('sp-gs').value, end: document.getElementById('sp-ge').value, mins: +document.getElementById('sp-gm').value, maxSubs: +document.getElementById('sp-gx').value, subs: readChecks('data-gsub'), off: readChecks('data-goff').map(Number) };
+      if (!cfg.start || !cfg.end || cfg.end < cfg.start) { err.textContent = 'تاريخ النهاية يجب أن يكون بعد البداية.'; return; }
+      if (!cfg.subs.length) { err.textContent = 'اختر مادة واحدة على الأقل.'; return; }
+      const r = build(p, cfg, 'general'); if (r.error) { err.textContent = r.error; return; }
+      save('studyPlan', r.plan, msgOf(r.plan));
     };
-    const sg = card.querySelector('[data-spsug]'); if (sg) sg.onclick = () => {
-      const pl = active(p), r = build(p, Object.assign({}, pl.cfg, { mins: pl.suggest, start: pl.days[0].date < ymd() ? ymd() : pl.cfg.start, days: between(pl.days[0].date < ymd() ? ymd() : pl.cfg.start, progress(p, pl).end) + 1 }));
-      if (r.error) { NQ.toast(r.error); return; } save(r.plan, r.plan.left ? 'تمت إعادة التوزيع ⚠️' : 'تمت إعادة التوزيع، وكل الدروس دخلت الجدول ✓');
+    const xf = document.getElementById('sp-xform');
+    if (xf) xf.onsubmit = e => {
+      e.preventDefault(); const err = document.getElementById('sp-xerr');
+      const cfg = { start: document.getElementById('sp-xs').value, end: document.getElementById('sp-xe').value, mins: +document.getElementById('sp-xm').value, maxSubs: 1, off: [] };
+      if (!cfg.start || !cfg.end || cfg.end < cfg.start) { err.textContent = 'تاريخ النهاية يجب أن يكون بعد البداية.'; return; }
+      const r = build(p, cfg, 'exam'); if (r.error) { err.textContent = r.error; return; }
+      save('examStudy', r.plan, msgOf(r.plan));
     };
-    const rd = card.querySelector('[data-spredo]'); if (rd) rd.onclick = () => {
-      const pl = active(p), pr = progress(p, pl), days = between(ymd(), pr.end) + 1;
-      if (days < 1) { NQ.toast('انتهت مدة الجدول، أنشئ جدولاً جديداً'); return; }
-      const r = build(p, Object.assign({}, pl.cfg, { start: ymd(), days })); if (r.error) { NQ.toast(r.error); return; }
-      save(r.plan, 'تمت إعادة توزيع ما تبقى على الأيام القادمة ✓');
+    const fieldOf = tag => tag === 'x' ? 'examStudy' : 'studyPlan', planOf = tag => tag === 'x' ? examPlanOf(p) : general(p);
+    card.querySelectorAll('[data-spcancel]').forEach(b => b.onclick = () => { editing.delete(p.id + b.dataset.spcancel); rerender(); });
+    card.querySelectorAll('[data-spedit]').forEach(b => b.onclick = () => { editing.add(p.id + b.dataset.spedit); rerender(); });
+    card.querySelectorAll('[data-spdel]').forEach(b => b.onclick = async () => {
+      if (!(await NQ.ask('حذف هذا الجدول؟ يمكنك إنشاء جدول جديد بعدها.', 'حذف', true))) return;
+      p[fieldOf(b.dataset.spdel)] = { deleted: true, t: Date.now() }; NQ.persist(); rerender();
+    });
+    const rebuild = (tag, over, msg) => {
+      const pl = planOf(tag); if (!pl) return;
+      const start = pl.days[0].date < ymd() ? ymd() : (pl.cfg.start || pl.days[0].date), end = pl.cfg.end || planEnd(pl);
+      if (end < start) { NQ.toast('انتهت مدة الجدول، أنشئ جدولاً جديداً'); return; }
+      const cfg = Object.assign({}, pl.cfg, { start, end }, over);
+      if (!Array.isArray(cfg.subs) && pl.mode !== 'exam') cfg.subs = Object.keys(pl.cfg.subs || {});
+      const r = build(p, cfg, pl.mode === 'exam' ? 'exam' : 'general'); if (r.error) { NQ.toast(r.error); return; }
+      save(fieldOf(tag), r.plan, msg || msgOf(r.plan));
     };
-    const pt = card.querySelector('[data-spprint]'); if (pt) pt.onclick = () => printPlan(p);
+    card.querySelectorAll('[data-spredo]').forEach(b => b.onclick = () => rebuild(b.dataset.spredo, {}, 'تمت إعادة توزيع ما تبقى على الأيام القادمة ✓'));
+    card.querySelectorAll('[data-spsug]').forEach(b => b.onclick = () => { const pl = planOf(b.dataset.spsug); rebuild(b.dataset.spsug, { mins: pl.suggest }); });
+    card.querySelectorAll('[data-spprint]').forEach(b => b.onclick = () => printPlan(p, planOf(b.dataset.spprint)));
     card.querySelectorAll('[data-ctask]').forEach(b => b.onclick = () => { const [sid, key] = b.dataset.ctask.split('|'); const s = NQ.subjectById(sid); if (s) NQ.openStart(s, key); });
   }
-  function printPlan(p) {
-    const NQ = N(), pl = active(p); if (!pl) return;
-    const rows = pl.days.map(d => `<tr><td><b>${esc(fday(d.date))}</b>${d.exam.length ? `<br><small>🎯 اختبار ${d.exam.map(sid => esc((NQ.subjectById(sid) || {}).name)).join(' و')}</small>` : ''}</td>
-      <td>${d.items.length ? d.items.map(it => `☐ ${esc((NQ.subjectById(it.sid) || {}).name)}: ${esc(it.name)} <small>(${KIND[it.k][1]} · ${minsTxt(it.mins)})</small>`).join('<br>') : '<small>راحة</small>'}</td></tr>`).join('');
+  function printPlan(p, pl) {
+    const NQ = N(); if (!pl) return;
+    const rows = pl.days.map(d => {
+      const by = {}; d.items.forEach(it => (by[it.sid] = by[it.sid] || []).push(it));
+      const cell = Object.entries(by).map(([sid, its]) => { const s = NQ.subjectById(sid) || {}; return `<b>${esc(s.name)}</b><br>${its.map(it => `☐ ${esc(it.name)} <small>(${minsTxt(it.mins)})</small>`).join('<br>')}`; }).join('<br>');
+      return `<tr><td><b>${esc(fday(d.date))}</b>${d.exam.length ? `<br><small>🎯 اختبار ${d.exam.map(sid => esc((NQ.subjectById(sid) || {}).name)).join(' و')}</small>` : ''}</td><td>${cell || '<small>راحة</small>'}</td></tr>`;
+    }).join('');
     const w = window.open('', '_blank'); if (!w) { NQ.toast('اسمح بالنوافذ المنبثقة لطباعة الجدول'); return; }
-    w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>جدول المذاكرة – ${esc(p.name)}</title>
-      <style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#1c2430}h1{font-size:22px;margin:0 0 4px}p{margin:0 0 14px;color:#5f6b72}table{width:100%;border-collapse:collapse;font-size:13px}td{border:1px solid #cfd5cc;padding:8px;vertical-align:top}td:first-child{width:150px;background:#f3f4ef}small{color:#5f6b72}</style></head>
-      <body><h1>📆 جدول المذاكرة – ${esc(p.name)}</h1><p>${esc(p.grade)} · من ${esc(fshort(pl.days[0].date))} إلى ${esc(fshort(pl.days[pl.days.length - 1].date))} · منصة قِمّة</p><table>${rows}</table></body></html>`);
+    w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${pl.mode === 'exam' ? 'جدول فترة الاختبارات' : 'جدول المذاكرة'} – ${esc(p.name)}</title>
+      <style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#1c2430}h1{font-size:22px;margin:0 0 4px}p{margin:0 0 14px;color:#5f6b72}table{width:100%;border-collapse:collapse;font-size:13px}td{border:1px solid #cfd5cc;padding:8px;vertical-align:top;line-height:1.7}td:first-child{width:150px;background:#f3f4ef}small{color:#5f6b72}</style></head>
+      <body><h1>📆 ${pl.mode === 'exam' ? 'جدول فترة الاختبارات' : 'جدول المذاكرة'} – ${esc(p.name)}</h1><p>${esc(p.grade)} · من ${esc(fshort(pl.days[0].date))} إلى ${esc(fshort(planEnd(pl)))} · منصة قِمّة</p><table>${rows}</table></body></html>`);
     w.document.close(); setTimeout(() => w.print(), 300);
   }
-  // صفحة الطالب #study
   function renderPage() {
     const NQ = N(), p = NQ.cur(); if (!p) return;
-    NQ.app.innerHTML = `<header class="pg-head"><div><h1>جدول المذاكرة</h1><p class="sub">خطة يومية حتى موعد اختباراتك</p></div></header>${planHtml(p, 'student')}`;
+    NQ.app.innerHTML = `<header class="pg-head"><div><h1>جدول المذاكرة</h1><p class="sub">خطة يومية حتى نهاية اختباراتك</p></div></header>${planHtml(p, 'student')}`;
     bindPlan(p, 'student', () => NQ.route());
   }
-  // المزامنة: الأحدث يفوز
-  function merge(t, src) { if (src.studyPlan && (!t.studyPlan || (src.studyPlan.t || 0) > (t.studyPlan.t || 0))) t.studyPlan = src.studyPlan; }
+  // المزامنة: الأحدث يفوز لكل جدول
+  function merge(t, src) {
+    ['studyPlan', 'examStudy'].forEach(k => { if (src[k] && (!t[k] || (src[k].t || 0) > (t[k].t || 0))) t[k] = src[k]; });
+  }
 
-  window.NQStudy = { MOE, moeBox, moeMissing, addMoe, bindMoe, build, planHtml, bindPlan, renderPage, todayItems, active, merge };
+  window.NQStudy = { MOE, moeBox, moeMissing, addMoe, bindMoe, build, planHtml, bindPlan, renderPage, todayItems, active, merge, scopeTree, bindTree, readTree, scopeSummary };
 })();

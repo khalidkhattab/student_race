@@ -132,10 +132,10 @@
       const ready = pl ? (n ? num(n) + ' ' + (n === 1 ? 'درس يحتاج' : n <= 10 ? 'دروس تحتاج' : 'درساً يحتاج') + ' مراجعة' : 'كل الدروس متقنة ✓') : '';
       return `<tr class="${old ? 'old' : d <= 2 ? 'soon' : ''}">
         <td><b>${esc(fdate(e.date))}</b><small>${inDays(d)}</small></td>
-        <td><span class="xs-sub">${s ? s.icon + ' ' + esc(s.name) : 'مادة'}</span>${e.note ? `<small class="xs-note">${esc(e.note)}</small>` : ''}${who === 'parent' && e.by === 'student' ? `<small class="xs-by">${gx(p, 'أضافه الطالب', 'أضافته الطالبة')}</small>` : ''}</td>
+        <td><span class="xs-sub">${s ? s.icon + ' ' + esc(s.name) : 'مادة'}</span>${s && window.NQStudy ? `<small class="xs-note">📚 ${esc(window.NQStudy.scopeSummary(s, Array.isArray(e.scope) && e.scope.length ? e.scope : null))}</small>` : ''}${e.note ? `<small class="xs-note">${esc(e.note)}</small>` : ''}${who === 'parent' && e.by === 'student' ? `<small class="xs-by">${gx(p, 'أضافه الطالب', 'أضافته الطالبة')}</small>` : ''}</td>
         <td>${timeTxt(e)}</td>
         <td class="xs-ready">${old ? '—' : `<small>${ready}</small>${pl && pl.level != null ? `<small class="muted">المستوى ${num(pl.level)}٪</small>` : ''}`}</td>
-        ${edit ? `<td><button type="button" class="linkish" data-xsdel="${esc(e.id)}" aria-label="حذف اختبار ${s ? esc(s.name) : ''}">حذف</button></td>` : ''}</tr>`;
+        ${edit ? `<td class="xs-acts">${!old && window.NQStudy ? `<button type="button" class="linkish" data-xsscope="${esc(e.id)}">📚 المقرر</button>` : ''}<button type="button" class="linkish" data-xsdel="${esc(e.id)}" aria-label="حذف اختبار ${s ? esc(s.name) : ''}">حذف</button></td>` : ''}</tr>`;
     };
     const head = `<thead><tr><th>الموعد</th><th>المادة</th><th>الساعة</th><th>الاستعداد</th>${edit ? '<th><span class="sr">حذف</span></th>' : ''}</tr></thead>`;
     const pv = examPerm(p);
@@ -145,7 +145,8 @@
         <label><span>المادة</span><select id="xs-s" required>${subs.map(s => `<option value="${s.id}">${s.icon} ${esc(s.name)}</option>`).join('')}</select></label>
         <label><span>تاريخ الاختبار</span><input type="date" id="xs-d" min="${ymd()}" required></label>
         <label><span>الساعة</span><input type="time" id="xs-t" value="08:00" required></label>
-        <label class="wide"><span>الدروس المقررة (اختياري)</span><input id="xs-n" maxlength="80" placeholder="مثال: الوحدة الأولى والثانية"></label>
+        ${window.NQStudy && subs[0] ? `<div class="wide xs-scope"><span class="xs-lbl">الدروس المقررة في الاختبار</span><small class="muted">اختيار الوحدة يختار كل دروسها، ويمكنك إلغاء أي درس غير مشمول</small><div id="xs-tree">${window.NQStudy.scopeTree(subs[0], null)}</div></div>` : ''}
+        <label class="wide"><span>ملاحظة (اختياري)</span><input id="xs-n" maxlength="80" placeholder="مثال: الاختبار في قاعة ٣"></label>
         <button class="btn" type="submit">إضافة إلى الجدول</button></form>` : '';
     const sub = who === 'parent' ? `يظهر لـ${fn} في ${gx(p, 'صفحته', 'صفحتها')} مع عدّاد تنازلي وخطة مراجعة يومية للدروس التي لم ${gx(p, 'يتقنها', 'تتقنها')}`
       : edit ? 'يمكنك إضافة مواعيد اختباراتك وتعديلها' : 'يضيف ولي أمرك مواعيد اختباراتك هنا، وتظهر لك خطة مراجعة لكل اختبار';
@@ -168,15 +169,36 @@
     });
     if (!edit) return;
     if (window.NQStudy) window.NQStudy.bindMoe(p, rerender);
+    // شجرة المقرر تتبع المادة المختارة
+    const sel = document.getElementById('xs-s'), tr = document.getElementById('xs-tree');
+    if (sel && tr && window.NQStudy) { window.NQStudy.bindTree(tr); sel.onchange = () => { const s = NQ.subjectById(sel.value); if (s) { tr.innerHTML = window.NQStudy.scopeTree(s, null); window.NQStudy.bindTree(tr); } }; }
+    document.querySelectorAll('[data-xsscope]').forEach(b => b.onclick = () => {
+      const e = (p.exams || []).find(x => x.id === b.dataset.xsscope), s = e && NQ.subjectById(e.sid); if (!s) return;
+      const ov = document.createElement('div'); ov.className = 'overlay';
+      ov.innerHTML = `<div class="card xs-scope-dlg" role="dialog" aria-modal="true" aria-labelledby="xsd-t"><h2 id="xsd-t">📚 مقرر اختبار ${esc(s.name)}</h2>
+        <p class="muted" style="margin:0">اختيار الوحدة يختار كل دروسها، ويمكنك إلغاء أي درس غير مشمول في الاختبار.</p>
+        <div id="xsd-tree">${window.NQStudy.scopeTree(s, Array.isArray(e.scope) && e.scope.length ? e.scope : null)}</div>
+        <p class="err" id="xsd-err" role="alert"></p>
+        <div class="actions"><button type="button" class="btn ghost" data-x>إلغاء</button><button type="button" class="btn" data-ok>حفظ المقرر</button></div></div>`;
+      document.body.appendChild(ov); const t2 = ov.querySelector('#xsd-tree'); window.NQStudy.bindTree(t2);
+      const close = () => ov.remove(); ov.onclick = ev => { if (ev.target === ov) close(); }; ov.querySelector('[data-x]').onclick = close;
+      ov.querySelector('[data-ok]').onclick = () => {
+        const sc = window.NQStudy.readTree(t2); if (sc && !sc.length) { ov.querySelector('#xsd-err').textContent = 'اختر درساً واحداً على الأقل.'; return; }
+        if (sc) e.scope = sc; else delete e.scope; e.t = Date.now(); NQ.persist(); close();
+        NQ.toast('تم حفظ المقرر ✓ أعد توزيع جدول المذاكرة ليأخذ به'); rerender();
+      };
+    });
     const f = document.getElementById('xs-add');
     if (f) f.onsubmit = e => {
       e.preventDefault();
       const sid = document.getElementById('xs-s').value, d = document.getElementById('xs-d').value, tm = document.getElementById('xs-t').value || '08:00';
       const note = document.getElementById('xs-n').value.trim().slice(0, 80);
+      const tr = document.getElementById('xs-tree'), scope = tr && window.NQStudy ? window.NQStudy.readTree(tr) : null;
+      if (scope && !scope.length) { NQ.toast('اختر درساً واحداً على الأقل من المقرر'); return; }
       if (!sid || !d || daysTo(d) < 0) { NQ.toast('اختر تاريخاً من اليوم فصاعداً'); return; }
       if (examAt({ date: d, time: tm }) <= Date.now()) { NQ.toast('هذا الموعد مضى بالفعل'); return; }
       (p.exams || []).filter(x => x.sid === sid && x.date === d).forEach(x => delExam(p, x.id));
-      const ex = { id: NQ.newId(), sid, date: d, time: tm, by: who, created: Date.now() }; if (note) ex.note = note;
+      const ex = { id: NQ.newId(), sid, date: d, time: tm, by: who, created: Date.now(), t: Date.now() }; if (note) ex.note = note; if (scope) ex.scope = scope;
       p.exams = (p.exams || []).concat(ex).filter(x => daysTo(x.date) > -60);
       NQ.persist(); NQ.toast('تمت إضافة الاختبار إلى الجدول ✓'); rerender();
     };
@@ -827,7 +849,7 @@
     if (src.examsDel) t.examsDel = [...new Set([...(t.examsDel || []), ...src.examsDel])].slice(-150);
     ['tasks', 'exams', 'routines'].forEach(k => {
       if (!src[k]) return; const have = new Map((t[k] || []).map(x => [x.id, x]));
-      src[k].forEach(x => { const m = have.get(x.id); if (!m) have.set(x.id, x); else { if (x.doneAt && !m.doneAt) m.doneAt = x.doneAt; if (x.off && !m.off) m.off = x.off; } });
+      src[k].forEach(x => { const m = have.get(x.id); if (!m) have.set(x.id, x); else if (k === 'exams' && (x.t || 0) > (m.t || 0)) have.set(x.id, x); else { if (x.doneAt && !m.doneAt) m.doneAt = x.doneAt; if (x.off && !m.off) m.off = x.off; } });
       t[k] = [...have.values()];
     });
     if (t.examsDel && t.exams) { const del = new Set(t.examsDel); t.exams = t.exams.filter(x => !del.has(x.id)); }

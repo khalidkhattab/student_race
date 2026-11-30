@@ -1680,3 +1680,45 @@ tr.sd-quiet td{color:var(--muted)}
 .sp-moe-home h2{margin:0}
 .sp-moe-kid{display:flex;flex-direction:column;gap:6px}
 @media (max-width:640px){.sp-sum{grid-template-columns:repeat(2,1fr)}.sp-days{grid-template-columns:1fr}}
+
+/* ===== المقرر (شجرة الوحدات والدروس) ===== */
+.sc-tree{display:flex;flex-direction:column;gap:6px;max-height:360px;overflow:auto;padding:4px}
+.sc-unit{border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.sc-unit summary{cursor:pointer;padding:8px 10px;list-style-position:inside}
+.sc-unit summary .gm-check{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sc-lessons{display:flex;flex-direction:column;gap:4px;padding:0 14px 10px 10px}
+.sc-lessons .gm-check{font-size:.9rem;line-height:1.5}
+.xs-scope{display:flex;flex-direction:column;gap:4px}
+.xs-lbl{font-weight:800}
+.xs-acts{white-space:nowrap}
+.xs-acts .linkish{margin-inline-start:10px}
+.xs-scope-dlg{max-width:560px;width:100%;display:flex;flex-direction:column;gap:10px}
+.xs-scope-dlg h2{margin:0}
+/* ===== جدول المذاكرة: تبويبان + ملخص المقرر + اليوم مجمّع ===== */
+.sp-tabs{align-self:flex-start}
+.sp-scope{border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:var(--chip)}
+.sp-scope summary{cursor:pointer;font-weight:800}
+.sp-scope ul{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sp-scope li{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+.sp-scope li span{flex-basis:100%;font-size:.88rem;color:var(--ink)}
+.sp-chk{display:flex;flex-wrap:wrap;gap:6px 14px;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.sp-subj{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
+.sp-subj:first-of-type{border-top:0;padding-top:0}
+.sp-sh{display:flex;justify-content:space-between;align-items:baseline}
+.sp-sh small{color:var(--muted);font-weight:700}
+.sp-u{display:flex;flex-direction:column;gap:2px;padding-inline-start:8px}
+.sp-u>b{font-size:.88rem;color:var(--brand)}
+.sp-u.full{border-radius:10px;background:var(--brand-soft);padding:6px 10px}
+.sp-u.full summary{cursor:pointer}
+.sp-u.full summary b{color:var(--brand)}
+.sp-u.full summary small{color:var(--muted);display:block}
+.sp-ls{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.sp-ls li{display:flex;align-items:center;gap:8px;font-size:.9rem}
+.sp-ls li.ok .sp-ln{text-decoration:line-through;text-decoration-color:var(--ok);color:var(--muted)}
+.sp-k{flex:none}
+.sp-ln{flex:1;min-width:0;line-height:1.5}
+.sp-ln small,.sp-m{color:var(--muted);font-size:.78rem;white-space:nowrap}
+.sp-go{font:inherit;font-size:.8rem;font-weight:800;border:1.5px solid var(--brand);color:var(--brand);background:transparent;border-radius:999px;padding:2px 12px;cursor:pointer;min-height:30px}
+.sp-go:hover{background:var(--brand-soft)}
+.sp-tick{font-size:.95rem}
+.sp-fin{padding-inline-start:8px}
