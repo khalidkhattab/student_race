@@ -150,37 +150,24 @@
       // في الجدول العام بدون اختبار للمادة: الاختبارات الشاملة في آخر دروسها
       return { s, sid, ex, dl, q: pinned ? lessons : mode === 'general' && !ex ? lessons.concat(finals) : lessons, finals: pinned ? finals : [], toExam: ex ? between(cfg.start, ex.date) : 999 };
     }).filter(Boolean).sort((a, b) => a.toExam - b.toExam);
-    let fill = 1; // نسبة ما يُستخدم من وقت كل يوم (أقل من ١ إذا اتسع الوقت، فتتوزع الدروس على كل الأيام بالتساوي)
+    const fill = 1; // يُستخدم وقت كل يوم كاملاً
     if (mode === 'general') {
-      // مراجعة مبكرة للمواد التي ليس لها في فترة الاختبارات إلا يوم واحد (اختبارها بعد اختبار آخر مباشرة)
-      const exAfter = (p.exams || []).filter(e => e.date > cfg.end).sort((a, b) => a.date < b.date ? -1 : 1);
-      S.forEach(x => {
-        if (!x.ex || x.ex.date <= cfg.end) return;
-        const i = exAfter.findIndex(e => e.id === x.ex.id), prev = i > 0 ? exAfter[i - 1].date : null;
-        const room = prev ? between(prev, x.ex.date) : between(cfg.end, x.ex.date) - 1;
-        if (room > 1) return;
-        x.tight = true;
-        x.q = x.q.concat(lessonTasks(p, x.s, scope[x.sid], 'exam').filter(t => t.k === 'weak' || t.k === 'review').map(t => Object.assign({}, t, { k: 'pre', opt: true })));
-      });
-      // المراجعات (للدروس المتقنة والمبكرة) تبقى في مكانها إذا اتسع الوقت، وتُحذف كلها إذا ضاق
-      const capAll = days.reduce((a, d) => a + cfg.mins * (d.exam.length ? 0.6 : 1), 0), all = S.reduce((a, x) => a + x.q.reduce((b, t) => b + t.mins, 0), 0);
+      const capAll = days.reduce((a, d) => a + cfg.mins * (d.exam.length ? 0.6 : 1), 0);
       const sum = f => S.reduce((a, x) => a + x.q.filter(f).reduce((b, t) => b + t.mins, 0), 0);
-      if (all > capAll) {
-        // أولاً تُحذف المراجعات السريعة للدروس المتقنة، ثم يُبقى من المراجعات المبكرة بقدر الوقت المتبقي (بنسبة متساوية لكل مادة)
-        S.forEach(x => { x.q = x.q.filter(t => !(t.opt && t.k !== 'pre')); });
-        const base = sum(t => t.k !== 'pre'), pre = sum(t => t.k === 'pre');
-        const keep = pre ? Math.max(0, Math.min(1, (capAll * 0.92 - base) / pre)) : 0; // هامش أمان حتى لا تزاحم الدروس الأساسية
-        S.forEach(x => { const pr = x.q.filter(t => t.k === 'pre'); x.q = x.q.filter(t => t.k !== 'pre').concat(pr.slice(0, Math.floor(pr.length * keep))); });
-      }
-      const all2 = sum(() => true);
-      if (all2 < capAll) fill = Math.min(1, all2 * 1.03 / capAll);
+      // إذا ضاق الوقت تُحذف المراجعات السريعة للدروس المتقنة، فتبقى الدروس الأساسية
+      if (sum(() => true) > capAll) S.forEach(x => { x.q = x.q.filter(t => !t.opt); });
+      // إذا انتهت الدروس قبل نهاية الجدول: الأيام الباقية لأدوار مراجعة لكل المواد (دور ثانٍ ثم ثالث)، بترتيب المنهج
+      const spare = capAll - sum(() => true);
+      const roundOf = (x, r) => lessonTasks(p, x.s, scope[x.sid], 'general').map(t => ({ sid: t.sid, key: t.key, u: t.u, k: 'rev', r, name: t.name, b: t.b, opt: true, mins: clamp(t.mins * 0.5, 6, 18) }));
+      const cost = S.reduce((a, x) => a + roundOf(x, 2).reduce((b, t) => b + t.mins, 0), 0);
+      if (spare > 30 && cost > 0) { const rounds = Math.min(3, Math.ceil(spare / cost)); for (let r = 2; r <= rounds + 1; r++) S.forEach(x => { x.q = x.q.concat(roundOf(x, r)); }); }
     }
     const order = Object.fromEntries(S.map((x, i) => [x.sid, i]));
     const need = S.reduce((a, x) => a + x.q.filter(t => !t.opt).reduce((b, t) => b + t.mins, 0) + x.finals.reduce((b, t) => b + t.mins, 0), 0);
     // حصة عادلة: لكل مادة نصيب من الوقت بنسبة ما تحتاجه، مع وزن أكبر للأقرب اختباراً،
     // فإذا ضاق الوقت يتوزع النقص على كل المواد بدل أن تُظلم مادة صغيرة
     // وزن المادة = حجمها (الوقت الذي تحتاجه دروسها المقررة)
-    S.forEach(x => { x.w = x.q.reduce((a, t) => a + t.mins, 0) + 1; x.got = 0; x.cur = 0; });
+    S.forEach(x => { x.wr = x.q.filter(t => !t.opt).reduce((a, t) => a + t.mins, 0) + 1; x.wv = x.q.filter(t => t.opt).reduce((a, t) => a + t.mins, 0) + 1; x.w = x.wr; x.got = 0; x.cur = 0; });
     let capCum = 0;
     days.forEach((d, i) => {
       const cap = cfg.mins * fill * (d.exam.length ? 0.6 : 1), subs = new Set();
@@ -194,9 +181,13 @@
         // دور مرجّح ثابت: المادة الأكبر تظهر في أيام أكثر (والتعادل بترتيب مواعيد الاختبارات)
         : (() => {
           const n = Math.max(0, (cfg.maxSubs || 2) - subs.size); if (!n || !pool.length) return [];
-          pool.forEach(x => { x.cur += x.w; });
-          const out = pool.slice().sort((a, b) => (b.cur - a.cur) || (order[a.sid] - order[b.sid])).slice(0, n);
-          const Wp = pool.reduce((a, x) => a + x.w, 0); out.forEach(x => { x.cur -= Wp / out.length; });
+          // المواد التي بقيت لها دروس أساسية أولاً، وأدوار المراجعة بعد انتهاء دروس كل المواد
+          const reqP = pool.filter(x => x.q.some(t => !t.opt)), base = reqP.length ? reqP : pool;
+          S.forEach(x => { x.w = reqP.length ? x.wr : x.wv; });
+          base.forEach(x => { x.cur += x.w; });
+          const out = base.slice().sort((a, b) => (b.cur - a.cur) || (order[a.sid] - order[b.sid])).slice(0, n);
+          const Wp = base.reduce((a, x) => a + x.w, 0); out.forEach(x => { x.cur -= Wp / out.length; });
+          if (out.length < n && base !== pool) pool.filter(x => !out.includes(x)).slice(0, n - out.length).forEach(x => out.push(x));
           return out.sort((a, b) => order[a.sid] - order[b.sid]);
         })()
       ).slice(0, Math.max(0, (cfg.maxSubs || 2) - subs.size));
@@ -235,7 +226,7 @@
     return {
       plan: {
         id: NQ.newId(), t: Date.now(), created: Date.now(), mode, cfg, scope,
-        days: days.map(d => ({ date: d.date, exam: d.exam, items: d.items.map(({ sid, key, u, k, mins, name, b }) => Object.assign({ sid, key, u, k, mins, name, b }, k === 'pre' ? { day: d.date } : {})) })),
+        days: days.map(d => ({ date: d.date, exam: d.exam, items: d.items.map(({ sid, key, u, k, mins, name, b, r }) => Object.assign({ sid, key, u, k, mins, name, b }, k === 'pre' || k === 'rev' ? { day: d.date, r } : {})) })),
         left: left.length, suggest: left.length ? Math.min(300, Math.ceil(need * 1.1 / days.length / 15) * 15) : null,
         leftNames: left.slice(0, 6).map(t => (NQ.subjectById(t.sid) || {}).name + ': ' + t.name)
       }
@@ -249,13 +240,13 @@
   const active = p => general(p) || examPlanOf(p);
   const planEnd = pl => pl.days[pl.days.length - 1].date;
   // المراجعة المبكرة لا تُحسب إلا بحل الدرس في يومها أو بعده (لا بحله الأول في نفس الجدول)
-  const isDone = (p, pl, it) => { const from = it.k === 'pre' && it.day ? dAt(it.day).getTime() : pl.created; return p.records.some(r => r.date >= from && r.subjectId === it.sid && r.key === it.key && (it.k === 'unit' || it.k === 'mistakes' || r.pct >= 50)); };
+  const isDone = (p, pl, it) => { const from = (it.k === 'pre' || it.k === 'rev') && it.day ? dAt(it.day).getTime() : pl.created; return p.records.some(r => r.date >= from && r.subjectId === it.sid && r.key === it.key && (it.k === 'unit' || it.k === 'mistakes' || r.pct >= 50)); };
   function progress(p, pl) {
     const today = ymd(); let done = 0, late = 0, all = 0;
     pl.days.forEach(d => d.items.forEach(it => { all++; const ok = isDone(p, pl, it); if (ok) done++; else if (d.date < today) late++; }));
     return { done, late, all, end: planEnd(pl) };
   }
-  const KIND = { learn: ['📖', 'مذاكرة من الكتاب ثم حل الاختبار'], weak: ['🔁', 'درس ضعيف: مراجعة وإعادة الاختبار'], review: ['⚡', 'مراجعة سريعة'], pre: ['🔂', 'مراجعة مبكرة: ليس لاختبارها إلا يوم واحد في فترة الاختبارات'], unit: ['🎓', 'اختبار شامل للوحدة'], mistakes: ['🧹', 'مراجعة الأخطاء'] };
+  const KIND = { learn: ['📖', 'مذاكرة من الكتاب ثم حل الاختبار'], weak: ['🔁', 'درس ضعيف: مراجعة وإعادة الاختبار'], review: ['⚡', 'مراجعة سريعة'], pre: ['🔂', 'مراجعة مبكرة'], rev: ['🔂', 'دور مراجعة'], unit: ['🎓', 'اختبار شامل للوحدة'], mistakes: ['🧹', 'مراجعة الأخطاء'] };
   // مهام اليوم لبطاقة «خطة اليوم» عند الطالب (من الجدولين)
   function todayItems(p) {
     const out = [];
@@ -271,10 +262,10 @@
     const NQ = N(), today = ymd(), canStart = stu && d.date <= today, order = [];
     const by = {}; d.items.forEach(it => { if (!by[it.sid]) { by[it.sid] = []; order.push(it.sid); } by[it.sid].push(it); });
     const btn = it => isDone(p, pl, it) ? '<span class="sp-tick" aria-label="تم">✅</span>' : canStart ? `<button type="button" class="sp-go" data-ctask="${it.sid}|${esc(it.key)}">${NQ.gw ? NQ.gw('ابدأ', 'ابدئي') : 'ابدأ'}</button>` : '';
-    const lessonLine = it => `<li class="${isDone(p, pl, it) ? 'ok' : ''}"><span class="sp-k" title="${KIND[it.k][1]}" aria-hidden="true">${KIND[it.k][0]}</span><span class="sp-ln">${esc(it.name)}${it.b != null ? ` <small>(${num(it.b)}٪)</small>` : ''}</span><small class="sp-m">${minsTxt(it.mins)}</small>${btn(it)}</li>`;
+    const lessonLine = it => `<li class="${isDone(p, pl, it) ? 'ok' : ''}"><span class="sp-k" title="${KIND[it.k][1]}" aria-hidden="true">${KIND[it.k][0]}</span><span class="sp-ln">${esc(it.name)}${it.k === 'rev' ? ` <small>(${it.r === 3 ? 'المراجعة الثانية' : it.r === 4 ? 'المراجعة الثالثة' : 'مراجعة'})</small>` : it.b != null ? ` <small>(${num(it.b)}٪)</small>` : ''}</span><small class="sp-m">${minsTxt(it.mins)}</small>${btn(it)}</li>`;
     return order.map(sid => {
       const s = NQ.subjectById(sid); if (!s) return '';
-      const its = by[sid], lessons = its.filter(it => it.k === 'learn' || it.k === 'weak' || it.k === 'review' || it.k === 'pre'), finals = its.filter(it => it.k === 'unit' || it.k === 'mistakes');
+      const its = by[sid], lessons = its.filter(it => it.k === 'learn' || it.k === 'weak' || it.k === 'review' || it.k === 'pre' || it.k === 'rev'), finals = its.filter(it => it.k === 'unit' || it.k === 'mistakes');
       const sc = pl.scope && pl.scope[sid] !== undefined ? pl.scope[sid] : null, set = sc ? new Set(sc) : null;
       const units = [...new Set(lessons.map(it => it.u || it.key.split('/')[0]))];
       const unitHtml = units.map(uid => {
@@ -308,7 +299,7 @@
         <div><b>${num(pr.done)} / ${num(pr.all)}</b><small>تم إنجازه</small></div>
       </div>
       <div class="db-bar"><i style="width:${Math.round(pr.done / Math.max(1, pr.all) * 100)}%;background:var(--ok)"></i></div>
-      <p class="muted" style="margin:0">من ${esc(fshort(pl.days[0].date))} إلى ${esc(fshort(pr.end))}. تُعلَّم المهمة ✅ تلقائياً عند حل اختبارها على المنصة. 📖 درس جديد · 🔁 درس ضعيف · ⚡ مراجعة سريعة · 🔂 مراجعة مبكرة · 🎓 اختبار شامل · 🧹 مراجعة الأخطاء</p>
+      <p class="muted" style="margin:0">من ${esc(fshort(pl.days[0].date))} إلى ${esc(fshort(pr.end))}. تُعلَّم المهمة ✅ تلقائياً عند حل اختبارها على المنصة. 📖 درس جديد · 🔁 درس ضعيف · ⚡ مراجعة سريعة · 🔂 دور مراجعة بعد انتهاء الدروس · 🎓 اختبار شامل · 🧹 مراجعة الأخطاء</p>
       ${pl.mode === 'exam' && pl.created < dAt(pl.days[0].date).getTime() ? (today < pl.days[0].date
         ? `<p class="hint" style="margin:0">💡 هذا جدول مراجعة: المراجعة الختامية لكل مادة ثابتة، والوقت الباقي لدروسها الأضعف أولاً. عند بدايته (${esc(fshort(pl.days[0].date))}) ستظهر دعوة لتحديثه حسب آخر مستوى.</p>`
         : `<div class="sp-late">🔄 بدأت فترة الاختبارات: حدّث الجدول ليأخذ بآخر مستوى بعد «جدول المذاكرة»${edit ? `<button type="button" class="btn small" data-spredo="${tag}">حدّث الجدول</button>` : ''}</div>`) : ''}
