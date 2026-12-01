@@ -74,6 +74,35 @@
           Q('Grammar', '___ you use to play in the street?', 'Did', 'Do', 'Were', 'Are'),
           Q('Grammar', 'We use "used to" to talk about:', 'past habits that are not true now', 'future plans', 'actions happening now', 'daily routines now'),
           Q('Grammar', 'Choose the correct sentence:', 'Kuwaiti people used to dive for pearls.', 'Kuwaiti people use to dive for pearls yesterday.', 'Kuwaiti people used to diving for pearls.', 'Kuwaiti people used dive for pearls.')
+        ]),
+        L1('l4', 'Reading 1: Pearl of the Gulf', 'قراءة: لؤلؤة الخليج', [
+          Q('Reading', 'The best title for "Pearl of the Gulf" passage is:', 'Life in Old Kuwait', 'Life in a Modern City', 'A Day at School', 'A Festival by the Sea'),
+          Q('Reading', 'Long ago, people in Kuwait lived ___ lives.', 'simple', 'easy', 'modern', 'lazy'),
+          Q('Reading', 'Houses in old Kuwait were made of:', 'clay and palm leaves', 'stone and glass', 'wood and metal', 'bricks and cement'),
+          Q('Reading', 'What did men do in the past?', 'They were pearl divers, fishermen and traders.', 'They were doctors and teachers.', 'They worked in big shops.', 'They drove cars and planes.'),
+          Q('Reading', 'Traders travelled in wooden boats called:', 'dhows', 'cruises', 'ships of the desert', 'yachts'),
+          M('Reading', 'Traders sold goods such as:', ['spices', 'dates', 'clothing'], ['cars', 'phones']),
+          Q('Reading', 'Women made ___ from palm leaves, like baskets and fans.', 'crafts', 'boats', 'houses', 'clothes'),
+          Q('Reading', 'Children in the past studied at:', 'Al-Katateeb', 'modern schools', 'museums', 'universities'),
+          Q('Reading', 'In the past, people expressed their feelings through:', 'drawing, painting, poetry and music', 'TV and the internet', 'phones and apps', 'films and series'),
+          Q('Reading', 'In "They cooked food, made clothes...", the word "They" refers to:', 'women', 'men', 'children', 'traders'),
+          Q('Reading', 'A word that means "feel happy":', 'cheerful', 'traders', 'crafts', 'express'),
+          Q('Reading', 'A word that means "people who sell things":', 'traders', 'divers', 'crafts', 'fishermen'),
+          Q('Reading', 'A word that means "to show how you feel":', 'express', 'support', 'connect', 'raise'),
+          Q('Reading', 'Life in the past was:', 'simple and hard', 'fast and easy', 'modern and easy', 'boring and lazy')
+        ]),
+        L1('l5', 'Reading 2: Kuwait TV, Then and Now', 'قراءة: تلفزيون الكويت', [
+          Q('Reading', 'Kuwait TV began broadcasting in:', '1961', '1974', '1991', '2001'),
+          Q('Reading', 'At first, Kuwait TV had only one ___ channel.', 'black-and-white', 'colour', 'sports', 'cartoon'),
+          Q('Reading', 'Colour broadcasting began in:', '1974', '1961', '1980', '1965'),
+          Q('Reading', 'At first, each programme lasted for:', 'four hours a day', '24 hours a day', 'one hour a week', 'all night'),
+          M('Reading', 'At first, the channel showed:', ['the Holy Quran', 'daily news', 'educational programmes for children'], ['live sports', 'films and series']),
+          Q('Reading', 'Kuwait TV is part of the:', 'Ministry of Information', 'Ministry of Education', 'Ministry of Health', 'Ministry of Sports'),
+          Q('Reading', 'Today, many channels broadcast:', '24 hours a day', 'four hours a day', 'only at night', 'only on weekends'),
+          Q('Reading', 'The Kuwait TV and Radio Stream App allows people to watch shows:', 'anytime and anywhere', 'only at home', 'only in black and white', 'only on Fridays'),
+          Q('Reading', 'It is easy today to watch what we like because of:', 'the rise of online streaming', 'black-and-white TV', 'old radios', 'newspapers'),
+          Q('Reading', 'A suitable new title for the blog is:', 'TV History in Kuwait', 'Pearl Diving in Kuwait', 'A Trip to London', 'Saving the Planet'),
+          Q('Reading', 'One bad effect (con) of online streaming is that it can be:', 'a waste of time and money', 'easy to watch on smart devices', 'full of choices', 'useful for news')
         ])
       ]
     },
@@ -106,6 +135,31 @@
           Q('Grammar', 'If she visits Kuwait, she ___ the Grand Mosque.', 'will see', 'sees', 'saw', 'seeing'),
           Q('Grammar', 'The first conditional form is:', 'If + present simple, will + verb', 'If + past, would + verb', 'If + will, present', 'If + past, will'),
           Q('Grammar', 'We will go to the park if the weather ___ nice.', 'is', 'will be', 'was', 'be')
+        ]),
+        L2('l4', 'Reading 1: A World of Attractions', 'قراءة: عالم من المعالم', [
+          Q('Reading', 'Travelling is a great way to:', 'learn about the world', 'stay at home', 'waste money', 'sleep more'),
+          Q('Reading', 'The tallest building in the world is:', 'Burj Khalifa', 'Kuwait Towers', 'the London Eye', 'Dubai Mall'),
+          Q('Reading', 'Some visitors prefer relaxing on ___ because the weather is warm.', 'Jumeirah Beach', 'Hyde Park', 'Souq Al-Mubarakiya', 'the British Museum'),
+          Q('Reading', 'Visitors to Souq Al-Mubarakiya enjoy:', 'shopping for gifts and trying traditional food', 'riding the London Eye', 'skiing', 'watching the sea from the top'),
+          Q('Reading', 'At JACC, tourists:', 'attend shows and exhibitions', 'relax on the beach', 'go skiing', 'sell spices'),
+          Q('Reading', 'Kuwait Towers attract people who want to:', 'enjoy the view of the city and the sea', 'see ancient history', 'have a picnic', 'go shopping in a mall'),
+          M('Reading', 'What can you enjoy doing in London?', ['riding the London Eye', 'having a picnic in Hyde Park', 'visiting the British Museum'], ['visiting Burj Khalifa', 'shopping at Souq Al-Mubarakiya']),
+          Q('Reading', 'In the British Museum, visitors see a contrast between:', 'ancient history and modern design', 'sea and desert', 'winter and summer', 'shops and parks'),
+          Q('Reading', 'A suitable title for the passage is:', 'Exciting Destinations to Visit', 'Life in Old Kuwait', 'Our Environment in Danger', 'The Honest Woodcutter'),
+          Q('Reading', 'The main idea of paragraph 1 is:', 'the importance of travelling', 'visiting Dubai', 'visiting London', 'shopping in Kuwait'),
+          Q('Reading', 'Dubai places are commonly visited during:', 'winter holidays', 'school days', 'Ramadan only', 'summer nights only')
+        ]),
+        L2('l5', 'Reading 2: Holiday Adventures', 'قراءة: مغامرات العطلة', [
+          Q('Reading', 'Sara went on an international cruise to:', 'Barcelona', 'Madrid', 'London', 'Dubai'),
+          Q('Reading', 'Mona flew to:', 'Madrid', 'Barcelona', 'Egypt', 'Kuwait'),
+          Q('Reading', 'How did Sara describe the sea?', 'calm and blue', 'rough and grey', 'cold and dark', 'noisy and crowded'),
+          Q('Reading', 'In Barcelona, Sara saw ___ houses that were uniquely built.', 'colourful', 'old clay', 'tall glass', 'small wooden'),
+          Q('Reading', 'A ___ guided Sara around the city by bus.', 'tour guide', 'teacher', 'driver only', 'trader'),
+          Q('Reading', 'If Sara goes again, she will visit:', 'the market', 'the museum', 'the palace', 'the park'),
+          M('Reading', 'In Madrid, Mona visited:', ['big parks', 'old palaces', 'interesting museums'], ['a cruise ship', 'Hyde Park']),
+          Q('Reading', 'The weather in Madrid was:', 'warm and sunny', 'cold and rainy', 'snowy', 'windy and dark'),
+          Q('Reading', 'Barcelona was ___, but Madrid sounds fun and exciting.', 'peaceful and relaxing', 'boring and noisy', 'dangerous', 'crowded and dirty'),
+          Q('Reading', 'The word "exciting" means:', 'fun', 'dangerous', 'boring', 'quiet')
         ])
       ]
     },
@@ -138,6 +192,31 @@
           Q('Grammar', '___ you help me recycle these cans?', 'Will', 'Do', 'Are', 'Did'),
           Q('Grammar', 'The future simple form is:', 'will + verb (base)', 'will + verb + ing', 'will + past verb', 'am / is / are + verb'),
           Q('Grammar', 'Which word shows the future?', 'next week', 'yesterday', 'now', 'every day')
+        ]),
+        L3('l4', 'Reading 1: Our Environment in Danger', 'قراءة: بيئتنا في خطر', [
+          Q('Reading', 'The environment is:', 'everything around us', 'only the sea', 'only the animals', 'only the cities'),
+          Q('Reading', 'Factories are giving off ___ into the sky.', 'smoke', 'water', 'plastic', 'trees'),
+          Q('Reading', 'People are cutting down trees to:', 'build homes and roads', 'make crafts', 'feed animals', 'clean parks'),
+          Q('Reading', 'What happens to animals because of cutting down trees?', 'They lose their homes and become endangered.', 'They become bigger.', 'They move to the cities happily.', 'Nothing happens.'),
+          Q('Reading', 'In cities, the streets are becoming too:', 'crowded and noisy', 'quiet and clean', 'green', 'empty'),
+          M('Reading', 'Some careless actions mentioned in the passage:', ['wasting water', 'leaving rubbish in parks', 'throwing rubbish in the sea'], ['recycling paper', 'planting trees']),
+          Q('Reading', 'The first step to making a difference is:', 'understanding what is going wrong', 'building factories', 'buying more plastic', 'ignoring problems'),
+          Q('Reading', 'A suitable main idea for the passage:', 'Problems Facing Earth', 'A Trip to Dubai', 'Stories Connect Us', 'Kuwait TV'),
+          Q('Reading', 'The Kuwait Environment Protection Society:', 'teaches people how to protect the environment', 'builds factories', 'sells plastic bags', 'cuts down trees'),
+          Q('Reading', 'The synonym of "notice" is:', 'recognise', 'leave', 'save', 'act'),
+          Q('Reading', 'If we take care of the environment, it will be:', 'healthier, cleaner and safer', 'dirtier', 'more crowded', 'noisier')
+        ]),
+        L3('l5', "Reading 2: Students' Actions Around the World", 'قراءة: جهود الطلاب حول العالم', [
+          Q('Reading', '"3Rs" stands for:', 'Reduce, Reuse, and Recycle', 'Read, Run, and Rest', 'Rain, River, and Road', 'Reduce, Repair, and Rest'),
+          Q('Reading', 'The best title of the passage is:', 'Saving Planet Earth', 'Importance of Going to School', 'Students Around the World', 'Paper Collection Campaign'),
+          Q('Reading', 'In Japan, students sort their rubbish:', 'every day after lunch', 'once a year', 'on weekends', 'at night'),
+          Q('Reading', 'Schools in Finland have:', '"No Waste Weeks"', 'a "Plastic-Free Lunch" project', 'a paper collection campaign', 'a cruise trip'),
+          Q('Reading', 'Students in Kenya started:', 'a "Plastic-Free Lunch" project', '"No Waste Weeks"', 'a paper collection campaign', 'a rubbish sorting routine'),
+          Q('Reading', 'Kenyan students made bags from:', 'old clothes', 'plastic bottles', 'paper cups', 'metal'),
+          Q('Reading', 'Kuwaiti students started:', 'a paper collection campaign', '"No Waste Weeks"', 'a "Plastic-Free Lunch" project', 'a park cleaning trip'),
+          Q('Reading', 'Kuwaiti students ask everyone to:', 'use both sides of the paper', 'throw paper away', 'buy new paper', 'stop writing'),
+          Q('Reading', 'In "These students know that small actions matter", "These" refers to:', 'students from all the countries', 'Kuwaiti students', 'Japanese students', 'Finnish students'),
+          Q('Reading', "The writer's purpose of this report is to:", 'show us different ways to save Earth', 'tell us about schools around the world', 'inform readers about saving paper', 'show how to sort rubbish')
         ])
       ]
     },
@@ -169,6 +248,33 @@
           Q('Grammar', 'While I ___ my homework, my friend called.', 'was doing', 'did', 'were doing', 'do'),
           Q('Grammar', 'She was reading ___ her brother was drawing.', 'while', 'when', 'so', 'but'),
           Q('Grammar', 'The past continuous form is:', 'was / were + verb + ing', 'will + verb', 'did + verb', 'am / is / are + verb + ing')
+        ]),
+        L4('l4', 'Reading 1: Stories That Connect Us', 'قراءة: قصص تربطنا', [
+          Q('Reading', 'The best title of the passage is:', 'Stories Help Us Understand', 'Description of Traditions', 'Reading Funny Stories', "The Storyteller's Work"),
+          Q('Reading', 'In the past, people gathered near ___ to listen to tales.', 'fires', 'TVs', 'rivers', 'schools'),
+          Q('Reading', 'Tales in the past explained:', 'the stars, the seasons, and the world', 'how to use phones', 'how to cook', 'sports rules'),
+          Q('Reading', 'The storyteller was ___ by everyone.', 'admired', 'feared', 'ignored', 'punished'),
+          Q('Reading', 'Today, we enjoy stories by:', 'reading books, watching films and following shows', 'only listening near fires', 'only reading newspapers', 'not enjoying them'),
+          Q('Reading', 'In "A good story stays with us, especially when it teaches us...", "it" refers to:', 'a good story', 'the hope', 'different ways', 'good characters'),
+          Q('Reading', 'The opposite of "stranger" is:', 'someone we know well', "someone we don't know", 'someone who helped us', 'a character'),
+          Q('Reading', 'Unreal stories can still:', 'teach us important lessons', 'never teach anything', 'only make us sad', 'only be funny'),
+          Q('Reading', "The writer's purpose is:", 'to inform us about the importance of stories', 'to show that stories are only for fun', 'to tell us about stories in the past only', 'to tell us about films only'),
+          Q('Vocabulary', '"attentively" means:', 'carefully, with attention', 'quickly', 'angrily', 'sadly'),
+          Q('Vocabulary', '"tale" means:', 'story', 'tail', 'table', 'tool')
+        ]),
+        L4('l5', 'Reading 2: The Honest Woodcutter', 'قراءة: الحطاب الأمين', [
+          Q('Reading', 'The woodcutter was cutting trees near:', 'a quiet river', 'the sea', 'a big city', 'a desert'),
+          Q('Reading', 'The woodcutter lost his:', 'old iron axe', 'golden axe', 'silver axe', 'money'),
+          Q('Reading', 'Why did the woodcutter feel nervous?', 'His axe slipped and fell into the deep water.', 'He found a golden axe.', 'The old man shouted at him.', 'He was very rich.'),
+          Q('Reading', 'The first axe the old man found was:', 'golden', 'silver', 'iron', 'wooden'),
+          Q('Reading', 'What reward did the old man give the woodcutter?', 'all three axes', 'the golden axe only', 'money', 'a new house'),
+          Q('Reading', 'The best title of the story is:', 'Honesty is a Great Treasure', 'The Old Man', 'The Three Axes', 'The Lost Axe'),
+          Q('Reading', "The writer's purpose of this story is to:", 'teach us to be honest', 'tell us about the work of a woodcutter', 'show how to cut trees', 'tell us about rivers'),
+          Q('Reading', 'The synonym of "earn" is:', 'get', 'spend', 'borrow', 'give away'),
+          Q('Reading', 'Which statement is NOT true?', 'The woodcutter felt relaxed when he lost the axe.', 'The woodcutter was poor.', 'The old man tried to help the woodcutter.', 'The woodcutter told the truth.'),
+          Q('Reading', 'The setting of the story is:', 'a sunny afternoon, near the river', 'a rainy night in the city', 'a school morning', 'a winter evening at home'),
+          Q('Reading', 'The moral of the story is:', 'Honesty is a good deed.', 'Money is everything.', 'Never help strangers.', 'Always take the best thing.'),
+          Q('Vocabulary', '"reward" means:', 'a prize', 'a problem', 'a river', 'a tool')
         ])
       ]
     }
