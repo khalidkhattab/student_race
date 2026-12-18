@@ -509,6 +509,7 @@
   // مواد المعلم في هذا الفصل (مربي الفصل: كل مواد الصف)
   const teachSubs = c => { const all = gradeSubs(c.grade); if (!c.subject || c.subject === ALL_SUBJ) return all; const m = all.filter(s => s.name === c.subject); return m.length ? m : all; };
   function keyTitle(s, key) {
+    if (key === 'final') return 'الاختبار النهائي – ' + s.name;
     const [u, l] = String(key).split('/'); const unit = s.units.find(x => x.id === u); if (!unit) return null;
     if (l === 'exam') return 'الاختبار الشامل – ' + unit.name.split(':')[0];
     const les = unit.lessons.find(x => x.id === l); return les ? les.short + ': ' + les.name : null;
@@ -676,7 +677,7 @@
     };
     // واجبات الفصل
     const ts = document.getElementById('cl-ts'), tk = document.getElementById('cl-tk');
-    const fillK = () => { const s = NQ.subjectById(ts.value); tk.innerHTML = s ? s.units.map(un => `<optgroup label="${esc(un.name)}">${un.lessons.map(l => `<option value="${un.id}/${l.id}">${esc(l.short)}: ${esc(l.name)}</option>`).join('')}<option value="${un.id}/exam">★ الاختبار الشامل للوحدة</option></optgroup>`).join('') : ''; };
+    const fillK = () => { const s = NQ.subjectById(ts.value); tk.innerHTML = s ? s.units.map(un => `<optgroup label="${esc(un.name)}">${un.lessons.map(l => `<option value="${un.id}/${l.id}">${esc(l.short)}: ${esc(l.name)}</option>`).join('')}<option value="${un.id}/exam">★ الاختبار الشامل للوحدة</option></optgroup>`).join('') + '<option value="final">🏁 الاختبار النهائي للمادة (كل الوحدات)</option>' : ''; };
     if (ts) { ts.onchange = fillK; fillK(); }
     const tf = document.getElementById('cl-tadd');
     if (tf) tf.onsubmit = e => {

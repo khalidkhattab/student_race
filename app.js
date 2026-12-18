@@ -407,6 +407,77 @@
     return r.length ? Math.max(...r.map(x => x.pct)) : null;
   }
 
+  /* ---------- الاختبار النهائي للمادة ----------
+     أسئلة مختارة من كل الوحدات: حصة لكل وحدة حسب حجمها (سؤالان على الأقل)، توزيع على كل دروسها بالتناوب،
+     تنويع أنواع الأسئلة، حذف المكرر والمتشابه (نفس السؤال أو نفس الفكرة بإجابة واحدة)،
+     وتفضيل الأسئلة التي لم تظهر للطالب في محاولاته السابقة للاختبار النهائي. */
+  const FINAL_SIZE = 40;
+  const normTxt = t => String(t == null ? '' : t).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const qAnswerTxt = q => q.type === 'mcq' ? q.options[q.answer] : q.type === 'multi' ? q.answers.map(i => q.options[i]).sort().join('|') : q.type === 'fill' ? (q.answers || [])[0] : (q.items || []).map(x => x[0] + '>' + x[1]).sort().join('|');
+  const qWords = q => new Set(normTxt(q.q).split(' ').filter(w => w.length > 1));
+  function finalPool(s, size) {
+    size = size || FINAL_SIZE;
+    const seenBefore = new Set();
+    records().filter(r => r.subjectId === s.id && r.key === 'final').slice(-2).forEach(r => (r.ans || []).forEach(a => seenBefore.add(a[0])));
+    const keys = new Set(), byAns = {}, stems = {};
+    const isDup = q => {
+      if ((stems[String(q.q).trim()] || 0) >= 2) return true; // صيغة عامة مثل «صنّف الكلمات» لا تتكرر أكثر من مرتين
+      const a = normTxt(qAnswerTxt(q)), k1 = normTxt(q.q) + '#' + a;
+      const k2 = q.options ? a + '#' + q.options.map(normTxt).sort().join('|') : null;
+      if (keys.has(k1) || (k2 && keys.has(k2))) return true;
+      const w = qWords(q);
+      return (byAns[a] || []).some(o => { let n = 0; w.forEach(x => { if (o.has(x)) n++; }); return n / Math.max(1, Math.min(w.size, o.size)) >= 0.6; });
+    };
+    const take = q => {
+      const a = normTxt(qAnswerTxt(q)); keys.add(normTxt(q.q) + '#' + a);
+      const st = String(q.q).trim(); stems[st] = (stems[st] || 0) + 1;
+      if (q.options) keys.add(a + '#' + q.options.map(normTxt).sort().join('|'));
+      (byAns[a] = byAns[a] || []).push(qWords(q));
+    };
+    const units = s.units.map(u => ({ u, lessons: u.lessons.map(l => shuffle(l.questions).sort((x, y) => seenBefore.has(x.id) - seenBefore.has(y.id))).filter(l => l.length) })).filter(x => x.lessons.length);
+    if (!units.length) return [];
+    const total = units.reduce((a, x) => a + x.lessons.reduce((b, l) => b + l.length, 0), 0);
+    size = Math.min(size, total);
+    const w = units.map(x => Math.sqrt(x.lessons.reduce((b, l) => b + l.length, 0)));
+    const W = w.reduce((a, b) => a + b, 0);
+    units.forEach((x, i) => { x.quota = Math.max(2, Math.round(size * w[i] / W)); x.got = 0; x.li = Math.floor(Math.random() * x.lessons.length); });
+    const typeCount = {}, out = [];
+    const pickFrom = x => {
+      for (let tries = 0; tries < x.lessons.length; tries++) {
+        const L = x.lessons[x.li]; x.li = (x.li + 1) % x.lessons.length;
+        if (!L.length) continue;
+        // داخل الدرس: نفضّل نوع السؤال الأقل ظهوراً حتى الآن
+        let best = -1, bestScore = Infinity;
+        for (let i = 0; i < L.length; i++) {
+          if (isDup(L[i])) continue;
+          const t = L[i].type + (L[i].tf ? 'tf' : ''), sc = (typeCount[t] || 0) + (seenBefore.has(L[i].id) ? 100 : 0) + i * 0.01;
+          if (sc < bestScore) { bestScore = sc; best = i; }
+        }
+        if (best < 0) { L.length = 0; continue; }
+        const q = L[best];
+        // ننظف المكرر من الدرس حتى لا نعيد فحصه
+        for (let i = L.length - 1; i >= 0; i--) if (L[i] === q || isDup(L[i])) L.splice(i, 1);
+        take(q); out.push(q); x.got++;
+        const t = q.type + (q.tf ? 'tf' : ''); typeCount[t] = (typeCount[t] || 0) + 1;
+        return true;
+      }
+      return false;
+    };
+    // جولات: كل وحدة تأخذ سؤالاً في كل جولة حتى تكتمل حصتها، ثم نكمل العدد من الوحدات التي بقي فيها أسئلة
+    let progress = true;
+    while (out.length < size && progress) {
+      progress = false;
+      for (const x of units) if (out.length < size && x.got < x.quota && pickFrom(x)) progress = true;
+    }
+    progress = true;
+    while (out.length < size && progress) {
+      progress = false;
+      for (const x of units) if (out.length < size && pickFrom(x)) progress = true;
+    }
+    return out;
+  }
+  const finalCount = s => { const n = s.units.reduce((a, u) => a + u.lessons.reduce((b, l) => b + l.questions.length, 0), 0); return Math.min(FINAL_SIZE, n); };
+
   /* ---------- التصحيح ---------- */
   // توحيد إجابات «أكمل الفراغ»: الهمزات والتاء المربوطة والأرقام العربية والتشكيل والمسافات
   const normAns = s => String(s == null ? '' : s).trim().toLowerCase()
@@ -1596,6 +1667,12 @@
             </div>
           </div>
         </section>`).join('')}
+      ${finalCount(s) >= 10 ? `<section class="card lesson exam final-exam">
+        <div class="num">🏁</div>
+        <div class="info"><b>الاختبار النهائي للمادة</b><small>${finalCount(s)} سؤالاً مختارة من كل الوحدات${s.units.length > 1 ? ' (' + s.units.length + ' وحدات)' : ''} بلا تكرار</small></div>
+        ${badge(bestFor(s.id, 'final'))}
+        <button class="btn warn" data-start="final">${gw('ابدأ', 'ابدئي')}</button>
+      </section>` : ''}
       <section class="card lesson">
         <div class="num">↺</div>
         <div class="info"><b>مراجعة أخطائي</b><small>${wrongCount ? wrongCount + ' سؤال أخطأت فيه سابقاً' : 'لا توجد أخطاء محفوظة حالياً 👏'}</small></div>
@@ -2103,6 +2180,8 @@
     if (key === 'mistakes') {
       const ids = new Set(wrongBank()[s.id] || []);
       pool = allQuestions(s).filter(q => ids.has(q.id)); title = 'مراجعة أخطائي';
+    } else if (key === 'final') {
+      pool = finalPool(s); title = 'الاختبار النهائي – ' + s.name;
     } else {
       const [uid, lid] = key.split('/');
       const unit = s.units.find(u => u.id === uid);
@@ -2110,7 +2189,7 @@
       else { const l = unit.lessons.find(x => x.id === lid); pool = l.questions; title = l.short + ': ' + l.name; }
     }
     if (!pool.length) { toast('لا توجد أسئلة هنا حالياً'); return; }
-    let mode = key.endsWith('exam') ? 'exam' : 'practice';
+    let mode = key.endsWith('exam') || key === 'final' ? 'exam' : 'practice';
     const ov = document.createElement('div');
     ov.className = 'overlay';
     const draw = () => {

@@ -19,6 +19,7 @@
   /* ================= 1) الواجبات ================= */
   function keyTitle(s, key) {
     if (key === 'mistakes') return 'مراجعة الأخطاء';
+    if (key === 'final') return 'الاختبار النهائي – ' + s.name;
     const [u, l] = key.split('/'); const unit = s.units.find(x => x.id === u); if (!unit) return null;
     if (l === 'exam') return 'الاختبار الشامل – ' + unit.name.split(':')[0];
     const les = unit.lessons.find(x => x.id === l); return les ? les.short + ': ' + les.name : null;
@@ -608,7 +609,7 @@
     const fillKeys = () => {
       const s = NQ.subjectById(ts.value); if (!s) { tk.innerHTML = ''; return; }
       const wn = (p.wrong[s.id] || []).length;
-      tk.innerHTML = `<option value="mistakes" ${wn ? '' : 'disabled'}>↺ مراجعة الأخطاء (${num(wn)} سؤال)</option>` + s.units.map(u => `<optgroup label="${esc(u.name)}">${u.lessons.map(l => `<option value="${u.id}/${l.id}">${esc(l.short)}: ${esc(l.name)}</option>`).join('')}<option value="${u.id}/exam">★ الاختبار الشامل للوحدة</option></optgroup>`).join('');
+      tk.innerHTML = `<option value="mistakes" ${wn ? '' : 'disabled'}>↺ مراجعة الأخطاء (${num(wn)} سؤال)</option>` + s.units.map(u => `<optgroup label="${esc(u.name)}">${u.lessons.map(l => `<option value="${u.id}/${l.id}">${esc(l.short)}: ${esc(l.name)}</option>`).join('')}<option value="${u.id}/exam">★ الاختبار الشامل للوحدة</option></optgroup>`).join('') + '<option value="final">🏁 الاختبار النهائي للمادة (كل الوحدات)</option>';
       if (!wn) tk.selectedIndex = 1;
     };
     if (ts) { ts.onchange = fillKeys; fillKeys(); }
