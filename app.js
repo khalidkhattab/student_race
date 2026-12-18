@@ -412,9 +412,10 @@
      تنويع أنواع الأسئلة، حذف المكرر والمتشابه (نفس السؤال أو نفس الفكرة بإجابة واحدة)،
      وتفضيل الأسئلة التي لم تظهر للطالب في محاولاته السابقة للاختبار النهائي. */
   const FINAL_SIZE = 40;
-  const normTxt = t => String(t == null ? '' : t).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const normTxt = t => String(t == null ? '' : t).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase().replace(/[^\p{L}\p{N}\p{S}]+/gu, ' ').trim(); // نُبقي الرموز (− √ ∪ …) حتى لا يتساوى 2 و −2
   const qAnswerTxt = q => q.type === 'mcq' ? q.options[q.answer] : q.type === 'multi' ? q.answers.map(i => q.options[i]).sort().join('|') : q.type === 'fill' ? (q.answers || [])[0] : (q.items || []).map(x => x[0] + '>' + x[1]).sort().join('|');
-  const qWords = q => new Set(normTxt(q.q).split(' ').filter(w => w.length > 1));
+  const STOP = new Set('اذا كان فان في من علي الي ان ما هو هي ذلك التي الذي عن مع او ثم قد لا لم كل the a an of to in is are and or'.split(' '));
+  const qWords = q => new Set(normTxt(q.q).split(' ').filter(w => w.length > 1 && !STOP.has(w)));
   function finalPool(s, size) {
     size = size || FINAL_SIZE;
     const seenBefore = new Set();
@@ -426,7 +427,8 @@
       const k2 = q.options ? a + '#' + q.options.map(normTxt).sort().join('|') : null;
       if (keys.has(k1) || (k2 && keys.has(k2))) return true;
       const w = qWords(q);
-      return (byAns[a] || []).some(o => { let n = 0; w.forEach(x => { if (o.has(x)) n++; }); return n / Math.max(1, Math.min(w.size, o.size)) >= 0.6; });
+      if (q.tf || w.size < 4) return false; // صح/خطأ والأسئلة القصيرة (مثل «عدد الحروف الشمسية») لا يُحكم عليها بالتشابه من كلماتها
+      return (byAns[a] || []).some(o => { if (o.size < 4) return false; let n = 0; w.forEach(x => { if (o.has(x)) n++; }); return n / Math.max(1, Math.min(w.size, o.size)) >= 0.6; });
     };
     const take = q => {
       const a = normTxt(qAnswerTxt(q)); keys.add(normTxt(q.q) + '#' + a);
@@ -442,18 +444,19 @@
     const W = w.reduce((a, b) => a + b, 0);
     units.forEach((x, i) => { x.quota = Math.max(2, Math.round(size * w[i] / W)); x.got = 0; x.li = Math.floor(Math.random() * x.lessons.length); });
     const typeCount = {}, out = [];
-    const pickFrom = x => {
+    const pickFrom = (x, allowSeen) => {
       for (let tries = 0; tries < x.lessons.length; tries++) {
         const L = x.lessons[x.li]; x.li = (x.li + 1) % x.lessons.length;
         if (!L.length) continue;
         // داخل الدرس: نفضّل نوع السؤال الأقل ظهوراً حتى الآن
         let best = -1, bestScore = Infinity;
         for (let i = 0; i < L.length; i++) {
+          if (!allowSeen && seenBefore.has(L[i].id)) continue;
           if (isDup(L[i])) continue;
           const t = L[i].type + (L[i].tf ? 'tf' : ''), sc = (typeCount[t] || 0) + (seenBefore.has(L[i].id) ? 100 : 0) + i * 0.01;
           if (sc < bestScore) { bestScore = sc; best = i; }
         }
-        if (best < 0) { L.length = 0; continue; }
+        if (best < 0) continue;
         const q = L[best];
         // ننظف المكرر من الدرس حتى لا نعيد فحصه
         for (let i = L.length - 1; i >= 0; i--) if (L[i] === q || isDup(L[i])) L.splice(i, 1);
@@ -463,17 +466,16 @@
       }
       return false;
     };
-    // جولات: كل وحدة تأخذ سؤالاً في كل جولة حتى تكتمل حصتها، ثم نكمل العدد من الوحدات التي بقي فيها أسئلة
-    let progress = true;
-    while (out.length < size && progress) {
-      progress = false;
-      for (const x of units) if (out.length < size && x.got < x.quota && pickFrom(x)) progress = true;
-    }
-    progress = true;
-    while (out.length < size && progress) {
-      progress = false;
-      for (const x of units) if (out.length < size && pickFrom(x)) progress = true;
-    }
+    // جولات: كل وحدة تأخذ سؤالاً جديداً (لم يظهر في آخر محاولتين) في كل جولة حتى تكتمل حصتها،
+    // ثم نكمل العدد بأسئلة جديدة من أي وحدة، ولا نعيد سؤالاً ظهر سابقاً إلا إذا نفدت الأسئلة الجديدة
+    const rounds = (useQuota, allowSeen) => {
+      let progress = true;
+      while (out.length < size && progress) {
+        progress = false;
+        for (const x of units) if (out.length < size && (!useQuota || x.got < x.quota) && pickFrom(x, allowSeen)) progress = true;
+      }
+    };
+    rounds(true, false); rounds(false, false); rounds(false, true);
     return out;
   }
   const finalCount = s => { const n = s.units.reduce((a, u) => a + u.lessons.reduce((b, l) => b + l.questions.length, 0), 0); return Math.min(FINAL_SIZE, n); };
