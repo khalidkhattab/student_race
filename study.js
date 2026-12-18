@@ -441,5 +441,5 @@
     ['studyPlan', 'examStudy'].forEach(k => { if (src[k] && (!t[k] || (src[k].t || 0) > (t[k].t || 0))) t[k] = src[k]; });
   }
 
-  window.NQStudy = { MOE, moeBox, moeMissing, addMoe, bindMoe, build, planHtml, bindPlan, renderPage, todayItems, active, merge, scopeTree, bindTree, readTree, scopeSummary, openScopeDialog };
+  window.NQStudy = { scopeOf, MOE, moeBox, moeMissing, addMoe, bindMoe, build, planHtml, bindPlan, renderPage, todayItems, active, merge, scopeTree, bindTree, readTree, scopeSummary, openScopeDialog };
 })();

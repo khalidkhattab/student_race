@@ -1726,3 +1726,8 @@ tr.sd-quiet td{color:var(--muted)}
 .sc-unit .sc-lessons{padding:8px 14px 10px}
 .sc-quick{display:flex;gap:14px}
 .sp-scope li .linkish{font-size:.85rem}
+
+/* إعدادات الاختبار النهائي */
+.fe-acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.fe-scope{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 10px;border:1px dashed var(--line);border-radius:12px;font-size:.9rem}
+.fe-scope .btn{flex:none}

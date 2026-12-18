@@ -182,6 +182,7 @@
     if (!t.grade && src.grade) t.grade = src.grade;
     if (t.avatar == null && src.avatar != null) t.avatar = src.avatar;
     if (!t.pinHash && src.pinHash && src.id === t.id) t.pinHash = src.pinHash; // الرقم مشفّر برقم الطالب
+    Object.entries(src.finalScope || {}).forEach(([sid, v]) => { const c = (t.finalScope || {})[sid]; if (v && (!c || (v.t || 0) > (c.t || 0))) (t.finalScope = t.finalScope || {})[sid] = v; });
     G('mergeProfile', t, src);
   }
   function findProfile(name, grade) {
@@ -416,8 +417,9 @@
   const qAnswerTxt = q => q.type === 'mcq' ? q.options[q.answer] : q.type === 'multi' ? q.answers.map(i => q.options[i]).sort().join('|') : q.type === 'fill' ? (q.answers || [])[0] : (q.items || []).map(x => x[0] + '>' + x[1]).sort().join('|');
   const STOP = new Set('اذا كان فان في من علي الي ان ما هو هي ذلك التي الذي عن مع او ثم قد لا لم كل the a an of to in is are and or'.split(' '));
   const qWords = q => new Set(normTxt(q.q).split(' ').filter(w => w.length > 1 && !STOP.has(w)));
-  function finalPool(s, size) {
+  function finalPool(s, size, scope) {
     size = size || FINAL_SIZE;
+    const inScope = scope ? new Set(scope) : null;
     const seenBefore = new Set();
     records().filter(r => r.subjectId === s.id && r.key === 'final').slice(-2).forEach(r => (r.ans || []).forEach(a => seenBefore.add(a[0])));
     const keys = new Set(), byAns = {}, stems = {};
@@ -436,7 +438,7 @@
       if (q.options) keys.add(a + '#' + q.options.map(normTxt).sort().join('|'));
       (byAns[a] = byAns[a] || []).push(qWords(q));
     };
-    const units = s.units.map(u => ({ u, lessons: u.lessons.map(l => shuffle(l.questions).sort((x, y) => seenBefore.has(x.id) - seenBefore.has(y.id))).filter(l => l.length) })).filter(x => x.lessons.length);
+    const units = s.units.map(u => ({ u, lessons: u.lessons.filter(l => !inScope || inScope.has(u.id + '/' + l.id)).map(l => shuffle(l.questions).sort((x, y) => seenBefore.has(x.id) - seenBefore.has(y.id))).filter(l => l.length) })).filter(x => x.lessons.length);
     if (!units.length) return [];
     const total = units.reduce((a, x) => a + x.lessons.reduce((b, l) => b + l.length, 0), 0);
     size = Math.min(size, total);
@@ -478,7 +480,35 @@
     rounds(true, false); rounds(false, false); rounds(false, true);
     return out;
   }
-  const finalCount = s => { const n = s.units.reduce((a, u) => a + u.lessons.reduce((b, l) => b + l.questions.length, 0), 0); return Math.min(FINAL_SIZE, n); };
+  const finalCount = (s, scope) => { const set = scope ? new Set(scope) : null; const n = s.units.reduce((a, u) => a + u.lessons.reduce((b, l) => b + (!set || set.has(u.id + '/' + l.id) ? l.questions.length : 0), 0), 0); return Math.min(FINAL_SIZE, n); };
+  // مقرر الاختبار النهائي: ما حدّده الطالب لهذه المادة، وإلا مقرر الاختبار القادم الذي حدّده ولي الأمر، وإلا كل الوحدات
+  function finalScopeOf(s) {
+    const p = cur(), saved = p && p.finalScope && p.finalScope[s.id];
+    const valid = k => { const all = new Set(s.units.flatMap(u => u.lessons.map(l => u.id + '/' + l.id))); const v = (k || []).filter(x => all.has(x)); return v.length ? v : null; };
+    if (saved) return { keys: saved.k ? valid(saved.k) : null, src: 'saved' };
+    const ex = p && window.NQStudy && window.NQStudy.scopeOf ? window.NQStudy.scopeOf(p, s.id) : null;
+    if (ex && valid(ex)) return { keys: valid(ex), src: 'exam' };
+    return { keys: null, src: 'all' };
+  }
+  function finalScopeDialog(s, done) {
+    const S = window.NQStudy; if (!S || !S.scopeTree) { toast('تعذّر فتح الإعدادات'); return; }
+    const sc = finalScopeOf(s), ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="card xs-scope-dlg" role="dialog" aria-modal="true" aria-labelledby="fsd-t"><h2 id="fsd-t">⚙️ إعدادات الاختبار النهائي – ${esc(s.name)}</h2>
+      <p class="muted" style="margin:0">${gw('ألغِ اختيار', 'ألغي اختيار')} الدروس أو الوحدات غير المقررة في الاختبار، وستأتي الأسئلة من الدروس المحددة فقط.</p>
+      <div class="sc-quick"><button type="button" class="linkish" data-all="1">اختيار الكل</button><button type="button" class="linkish" data-all="0">إلغاء الكل</button></div>
+      <div id="fsd-tree">${S.scopeTree(s, sc.keys)}</div>
+      <p class="err" id="fsd-err" role="alert"></p>
+      <div class="actions"><button type="button" class="btn ghost" data-x>إلغاء</button><button type="button" class="btn" data-ok>حفظ الإعدادات</button></div></div>`;
+    document.body.appendChild(ov); const t2 = ov.querySelector('#fsd-tree'); S.bindTree(t2);
+    ov.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { t2.querySelectorAll('[data-tl],[data-tu]').forEach(x => { x.checked = b.dataset.all === '1'; x.indeterminate = false; }); t2.querySelectorAll('[data-tu]').forEach(u => u.onchange && u.onchange()); });
+    const close = () => ov.remove(); ov.onclick = e => { if (e.target === ov) close(); }; ov.querySelector('[data-x]').onclick = close;
+    ov.querySelector('[data-ok]').onclick = () => {
+      const k = S.readTree(t2); if (k && !k.length) { ov.querySelector('#fsd-err').textContent = gw('اختر', 'اختاري') + ' درساً واحداً على الأقل.'; return; }
+      if (k && finalCount(s, k) < 5) { ov.querySelector('#fsd-err').textContent = 'الدروس المحددة فيها أسئلة قليلة جداً، ' + gw('أضف', 'أضيفي') + ' دروساً أخرى.'; return; }
+      const p = cur(); if (p) { p.finalScope = p.finalScope || {}; p.finalScope[s.id] = { k: k || null, t: Date.now() }; persist(); }
+      close(); toast('تم حفظ مقرر الاختبار النهائي ✓'); done();
+    };
+  }
 
   /* ---------- التصحيح ---------- */
   // توحيد إجابات «أكمل الفراغ»: الهمزات والتاء المربوطة والأرقام العربية والتشكيل والمسافات
@@ -1669,17 +1699,18 @@
             </div>
           </div>
         </section>`).join('')}
-      ${finalCount(s) >= 10 ? `<section class="card lesson exam final-exam">
+      ${finalCount(s) >= 10 ? (fsc => `<section class="card lesson exam final-exam">
         <div class="num">🏁</div>
-        <div class="info"><b>الاختبار النهائي للمادة</b><small>${finalCount(s)} سؤالاً مختارة من كل الوحدات${s.units.length > 1 ? ' (' + s.units.length + ' وحدات)' : ''} بلا تكرار</small></div>
+        <div class="info"><b>الاختبار النهائي للمادة</b><small>${finalCount(s, fsc.keys)} سؤالاً بلا تكرار من ${fsc.keys ? 'الدروس المقررة فقط' : 'كل الوحدات' + (s.units.length > 1 ? ' (' + s.units.length + ' وحدات)' : '')}</small></div>
         ${badge(bestFor(s.id, 'final'))}
-        <button class="btn warn" data-start="final">${gw('ابدأ', 'ابدئي')}</button>
-      </section>` : ''}
+        <span class="fe-acts"><button class="btn ghost small" data-fscope aria-label="إعدادات الاختبار النهائي">⚙️ الإعدادات</button><button class="btn warn" data-start="final">${gw('ابدأ', 'ابدئي')}</button></span>
+      </section>`)(finalScopeOf(s)) : ''}
       <section class="card lesson">
         <div class="num">↺</div>
         <div class="info"><b>مراجعة أخطائي</b><small>${wrongCount ? wrongCount + ' سؤال أخطأت فيه سابقاً' : 'لا توجد أخطاء محفوظة حالياً 👏'}</small></div>
         <button class="btn ghost" data-start="mistakes" ${wrongCount ? '' : 'disabled'}>${gw('راجع', 'راجعي')}</button>
       </section>`;
+    const fsb = $app.querySelector('[data-fscope]'); if (fsb) fsb.onclick = () => finalScopeDialog(s, () => renderSubject(s));
     $app.querySelectorAll('[data-start]').forEach(b => {
       b.onclick = () => openStart(s, b.dataset.start);
       if (b.classList.contains('sp-dot')) b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStart(s, b.dataset.start); } };
@@ -2178,12 +2209,12 @@
 
   /* ---------- نافذة بدء الاختبار ---------- */
   function openStart(s, key) {
-    let title, pool;
+    let title, pool, fsc = null;
     if (key === 'mistakes') {
       const ids = new Set(wrongBank()[s.id] || []);
       pool = allQuestions(s).filter(q => ids.has(q.id)); title = 'مراجعة أخطائي';
     } else if (key === 'final') {
-      pool = finalPool(s); title = 'الاختبار النهائي – ' + s.name;
+      fsc = finalScopeOf(s); pool = finalPool(s, 0, fsc.keys); title = 'الاختبار النهائي – ' + s.name;
     } else {
       const [uid, lid] = key.split('/');
       const unit = s.units.find(u => u.id === uid);
@@ -2198,6 +2229,7 @@
       ov.innerHTML = `<div class="card" role="dialog" aria-modal="true" style="max-width:440px">
         <h2>${esc(title)}</h2>
         <p class="sub" style="margin:0">${pool.length} سؤال · ${esc(subjLabel(s))}</p>
+        ${fsc ? `<div class="fe-scope"><span>📚 <b>المقرر:</b> ${esc(window.NQStudy && window.NQStudy.scopeSummary ? window.NQStudy.scopeSummary(s, fsc.keys) : (fsc.keys ? 'دروس محددة' : 'كل الوحدات'))}${fsc.src === 'exam' ? ' <small class="muted">(حسب مقرر الاختبار القادم في الجدول)</small>' : ''}</span><button type="button" class="btn ghost small" data-fscope>⚙️ تعديل</button></div>` : ''}
         <div class="modes">
           <button class="mode ${mode === 'practice' ? 'sel' : ''}" data-m="practice"><b>✏️ تدريب</b><small>تصحيح فوري بعد كل سؤال</small></button>
           <button class="mode ${mode === 'exam' ? 'sel' : ''}" data-m="exam"><b>⏱️ اختبار</b><small>النتيجة تظهر في النهاية فقط</small></button>
@@ -2212,6 +2244,8 @@
         </div>
       </div>`;
       ov.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
+      const fsb = ov.querySelector('[data-fscope]');
+      if (fsb) fsb.onclick = () => finalScopeDialog(s, () => { fsc = finalScopeOf(s); pool = finalPool(s, 0, fsc.keys); draw(); if (location.hash === '#subject-' + s.id) renderSubject(s); });
       ov.querySelector('[data-x]').onclick = () => ov.remove();
       const wsBtn = ov.querySelector('#ws-print-btn');
       if (wsBtn) wsBtn.onclick = () => { ov.remove(); renderPrintWorksheet(s, title, pool); };
